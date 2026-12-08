@@ -27,6 +27,21 @@ const DELETED_PHOTO_IDS_KEY = 'ourmoments_deleted_photo_ids_v1';
 const CUSTOM_FOLDERS_KEY = 'ourmoments_custom_folders_v1';
 const HIDDEN_FOLDERS_KEY = 'ourmoments_hidden_folders_v1';
 
+const MONTH_LABELS: Record<string, string> = {
+  '01': 'Januari',
+  '02': 'Februari',
+  '03': 'Maret',
+  '04': 'April',
+  '05': 'Mei',
+  '06': 'Juni',
+  '07': 'Juli',
+  '08': 'Agustus',
+  '09': 'September',
+  '10': 'Oktober',
+  '11': 'November',
+  '12': 'Desember',
+};
+
 function loadJsonArray<T>(key: string, fallback: T[]): T[] {
   try {
     const raw = localStorage.getItem(key);
@@ -168,9 +183,10 @@ export const AlbumPage: React.FC = () => {
     loadJsonArray<string>(HIDDEN_FOLDERS_KEY, [])
   );
 
-  const [stage, setStage] = useState<'envelopes' | 'album'>('envelopes');
+  const [stage, setStage] = useState<'years' | 'months' | 'album'>('years');
   const [openingEnvelope, setOpeningEnvelope] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string>('Semua');
+  const [selectedMonth, setSelectedMonth] = useState<string>('Semua');
   const [layoutMode, setLayoutMode] = useState<'polaroid' | 'love-envelope'>('polaroid');
   const [deletePhotoMode, setDeletePhotoMode] = useState(false);
 
@@ -257,18 +273,42 @@ export const AlbumPage: React.FC = () => {
     return ['Semua', ...unique];
   }, [allPhotos, customFolders, hiddenFolders]);
 
-  const filteredPhotos = useMemo(() => {
+  const folderPhotos = useMemo(() => {
     if (selectedFolder === 'Semua') return allPhotos;
     return allPhotos.filter((p) => (p.folder || p.date.slice(0, 4)) === selectedFolder);
   }, [allPhotos, selectedFolder]);
 
-  const handleOpenEnvelope = (folder: string) => {
+  const monthOptions = useMemo(() => {
+    const months = Array.from(new Set(folderPhotos.map((p) => p.date.slice(5, 7)))).sort();
+    return ['Semua', ...months];
+  }, [folderPhotos]);
+
+  const filteredPhotos = useMemo(() => {
+    if (selectedMonth === 'Semua') return folderPhotos;
+    return folderPhotos.filter((p) => p.date.slice(5, 7) === selectedMonth);
+  }, [folderPhotos, selectedMonth]);
+
+  const handleOpenYearEnvelope = (folder: string) => {
     setOpeningEnvelope(folder);
     window.setTimeout(() => {
       setSelectedFolder(folder);
+      setSelectedMonth('Semua');
+      setOpeningEnvelope(null);
+      if (folder === 'Semua') {
+        setStage('album');
+      } else {
+        setStage('months');
+      }
+    }, 320);
+  };
+
+  const handleOpenMonthEnvelope = (monthCode: string) => {
+    setOpeningEnvelope(`m-${monthCode}`);
+    window.setTimeout(() => {
+      setSelectedMonth(monthCode);
       setOpeningEnvelope(null);
       setStage('album');
-    }, 340);
+    }, 320);
   };
 
   const handleAddFolder = (e: React.FormEvent) => {
@@ -287,7 +327,8 @@ export const AlbumPage: React.FC = () => {
     setHiddenFolders((prev) => (prev.includes(folder) ? prev : [...prev, folder]));
     if (selectedFolder === folder) {
       setSelectedFolder('Semua');
-      setStage('envelopes');
+      setSelectedMonth('Semua');
+      setStage('years');
     }
   };
 
@@ -333,6 +374,7 @@ export const AlbumPage: React.FC = () => {
     setHiddenFolders((prev) => prev.filter((f) => f !== targetFolder));
     setCustomPhotos((prev) => [...prev, newPhoto]);
     setSelectedFolder(targetFolder);
+    setSelectedMonth(photoDate.slice(5, 7));
     setStage('album');
     setShowUploadModal(false);
     setPreviewUrl('');
@@ -380,23 +422,35 @@ export const AlbumPage: React.FC = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {stage === 'album' && (
+          {stage !== 'years' && (
             <button
               type="button"
               onClick={() => {
                 setDeletePhotoMode(false);
-                setStage('envelopes');
+                if (stage === 'album' && selectedFolder !== 'Semua') {
+                  setStage('months');
+                } else {
+                  setStage('years');
+                }
               }}
               className="btn-soft"
               style={{ padding: '6px 10px', fontSize: 11.5 }}
-              title="Kembali ke amplop folder"
+              title="Kembali"
             >
               <ArrowLeft size={13} />
-              <span>Amplop</span>
+              <span>{stage === 'album' && selectedFolder !== 'Semua' ? 'Bulan' : 'Tahun'}</span>
             </button>
           )}
           <h2 className="font-display" style={{ fontSize: 'clamp(19px, 3vw, 24px)' }}>
-            {stage === 'envelopes' ? 'Pilih Amplop Folder' : `Album ${selectedFolder}`}
+            {stage === 'years'
+              ? 'Pilih Amplop Tahun'
+              : stage === 'months'
+              ? `Bulan di ${selectedFolder}`
+              : `${selectedFolder}${
+                  selectedMonth !== 'Semua'
+                    ? ` › ${MONTH_LABELS[selectedMonth] ?? selectedMonth}`
+                    : ''
+                }`}
           </h2>
         </div>
 
@@ -467,8 +521,8 @@ export const AlbumPage: React.FC = () => {
         </div>
       )}
 
-      {/* STAGE 1: Folder / Year Love Envelopes (no counts in parentheses) */}
-      {stage === 'envelopes' ? (
+      {/* STAGE 1: Year / Folder Love Envelopes */}
+      {stage === 'years' ? (
         <div
           style={{
             width: '100%',
@@ -488,7 +542,7 @@ export const AlbumPage: React.FC = () => {
               <button
                 key={folder}
                 type="button"
-                onClick={() => handleOpenEnvelope(folder)}
+                onClick={() => handleOpenYearEnvelope(folder)}
                 className="keepsake-card"
                 style={{
                   padding: '20px 12px 16px',
@@ -531,18 +585,96 @@ export const AlbumPage: React.FC = () => {
             );
           })}
         </div>
+      ) : stage === 'months' ? (
+        /* STAGE 2: Month Love Envelopes inside Selected Year/Folder */
+        <div
+          style={{
+            width: '100%',
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))',
+            gap: 14,
+            alignContent: 'center',
+            padding: '10px 4px',
+          }}
+        >
+          {monthOptions.map((mCode) => {
+            const isOpening = openingEnvelope === `m-${mCode}`;
+            const label = mCode === 'Semua' ? 'Semua Bulan' : MONTH_LABELS[mCode] ?? mCode;
+            return (
+              <button
+                key={mCode}
+                type="button"
+                onClick={() => handleOpenMonthEnvelope(mCode)}
+                className="keepsake-card"
+                style={{
+                  padding: '18px 12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 9,
+                  transform: isOpening ? 'scale(1.06) translateY(-4px)' : 'scale(1)',
+                  transition: 'transform 260ms var(--ease-spring)',
+                }}
+              >
+                <svg width="78" height="64" viewBox="0 0 92 78" fill="none" aria-hidden="true">
+                  <path
+                    d="M46 72 C46 72 10 50 10 26 C10 14 19 6 30 6 C38 6 43.5 11 46 16 C48.5 11 54 6 62 6 C73 6 82 14 82 26 C82 50 46 72 46 72 Z"
+                    fill="var(--bg-primary)"
+                    stroke="var(--accent-primary)"
+                    strokeWidth="2.4"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={isOpening ? 'M14 24 L46 6 L78 24' : 'M14 24 L46 48 L78 24'}
+                    fill="color-mix(in srgb, var(--accent-secondary) 48%, var(--surface-card))"
+                    stroke="var(--accent-primary)"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M46 53 C46 53 38 47.5 38 42.5 C38 39.8 40 38 42.5 38 C44.2 38 45.4 39 46 40.2 C46.6 39 47.8 38 49.5 38 C52 38 54 39.8 54 42.5 C54 47.5 46 53 46 53 Z"
+                    fill="var(--accent-primary)"
+                  />
+                </svg>
+
+                <span className="font-display" style={{ fontSize: 16.5, color: 'var(--text-primary)' }}>
+                  {label}
+                </span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  Buka kenangan
+                </span>
+              </button>
+            );
+          })}
+        </div>
       ) : (
-        /* STAGE 2: Opened Folder Album */
+        /* STAGE 3: Opened Month Album */
         <>
-          {/* Quick Folder Switcher Pills (no numbers in parentheses) */}
+          {/* Quick Month Switcher Pills (no numbers in parentheses) */}
           <div className="h-strip" style={{ width: '100%', padding: '2px 0' }}>
-            {folderOptions.map((folder) => {
-              const active = selectedFolder === folder;
+            {(selectedFolder === 'Semua' ? folderOptions : monthOptions).map((item) => {
+              const isAllMode = selectedFolder === 'Semua';
+              const active = isAllMode ? selectedFolder === item : selectedMonth === item;
+              const label = isAllMode
+                ? item
+                : item === 'Semua'
+                ? 'Semua Bulan'
+                : MONTH_LABELS[item] ?? item;
               return (
                 <button
-                  key={folder}
+                  key={item}
                   type="button"
-                  onClick={() => setSelectedFolder(folder)}
+                  onClick={() => {
+                    if (isAllMode) {
+                      setSelectedFolder(item);
+                      setSelectedMonth('Semua');
+                    } else {
+                      setSelectedMonth(item);
+                    }
+                  }}
                   style={{
                     flex: '0 0 auto',
                     padding: '4px 12px',
@@ -556,7 +688,7 @@ export const AlbumPage: React.FC = () => {
                     border: '1px solid color-mix(in srgb, var(--accent-secondary) 55%, transparent)',
                   }}
                 >
-                  {folder}
+                  {label}
                 </button>
               );
             })}
