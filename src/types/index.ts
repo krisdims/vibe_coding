@@ -87,6 +87,7 @@ export interface MilestoneItem {
 export interface PhotoMemory {
   id: string;
   date: string; // YYYY-MM-DD
+  folder?: string; // Optional custom folder/envelope name
   label: string;
   location: string;
   caption: string;
