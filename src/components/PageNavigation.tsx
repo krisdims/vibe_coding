@@ -8,10 +8,10 @@ interface PageNavigationProps {
 }
 
 const NAV_ITEMS: { id: Exclude<PageId, 'gate'>; label: string; icon: React.ReactNode }[] = [
-  { id: 'intro', label: 'Sambutan', icon: <Home size={14} /> },
-  { id: 'album', label: 'Album', icon: <BookOpen size={14} /> },
-  { id: 'messages', label: 'Kapsul', icon: <Mail size={14} /> },
-  { id: 'closing', label: 'Penutup', icon: <Heart size={14} /> },
+  { id: 'intro', label: 'Sambutan', icon: <Home size={17} /> },
+  { id: 'album', label: 'Album', icon: <BookOpen size={17} /> },
+  { id: 'messages', label: 'Kapsul', icon: <Mail size={17} /> },
+  { id: 'closing', label: 'Penutup', icon: <Heart size={17} /> },
 ];
 
 export const PageNavigation: React.FC<PageNavigationProps> = ({ currentPage, onNavigate }) => {
@@ -26,10 +26,11 @@ export const PageNavigation: React.FC<PageNavigationProps> = ({ currentPage, onN
             onClick={() => onNavigate(item.id)}
             className={`nav-step-btn ${isActive ? 'active' : ''}`}
             aria-current={isActive ? 'page' : undefined}
+            aria-label={item.label}
             title={item.label}
+            style={{ padding: '8px 12px' }}
           >
             {item.icon}
-            <span className="nav-step-label">{item.label}</span>
           </button>
         );
       })}

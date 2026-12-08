@@ -85,12 +85,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className="hud-pill"
         aria-label="Pengaturan tema dan musik"
         title="Pengaturan Tema & Musik"
-        style={{ padding: '7px 11px', color: 'var(--text-primary)' }}
+        style={{ padding: '7px 10px', color: 'var(--text-primary)' }}
       >
         <Settings size={15} style={{ color: 'var(--accent-primary)' }} />
-        <span className="nav-step-label" style={{ fontSize: 12, fontWeight: 600 }}>
-          Pengaturan
-        </span>
       </button>
 
       {isOpen && (
