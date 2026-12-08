@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Lock, LockOpen, MailPlus, Send, Trash2, Upload, X } from 'lucide-react';
+import { Lock, LockOpen, MailPlus, Send, Trash2, Upload, X } from 'lucide-react';
 import { getSeedTimeCapsules } from '../data/messages';
 import {
   deleteRemoteCapsule,
@@ -122,18 +122,6 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
     setCapsules((prev) => prev.filter((c) => c.id !== id));
     void deleteRemoteCapsule(id);
     setReadingCapsule(null);
-  };
-
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(capsules, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ourmoments-kapsul-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setFeedbackNotice('Cadangan kapsul berhasil diunduh!');
-    window.setTimeout(() => setFeedbackNotice(null), 2600);
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -466,11 +454,8 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
             </div>
           </div>
 
-          {/* Backup JSON Export / Import */}
+          {/* Backup JSON Import */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
-            <button type="button" onClick={handleExportJson} className="btn-soft" style={{ fontSize: 11.5, padding: '5px 11px' }}>
-              <Download size={13} /> Ekspor Cadangan
-            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
