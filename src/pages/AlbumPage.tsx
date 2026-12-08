@@ -27,6 +27,8 @@ const CUSTOM_PHOTOS_KEY = 'ourmoments_custom_photos_v1';
 const DELETED_PHOTO_IDS_KEY = 'ourmoments_deleted_photo_ids_v1';
 const CUSTOM_FOLDERS_KEY = 'ourmoments_custom_folders_v1';
 const HIDDEN_FOLDERS_KEY = 'ourmoments_hidden_folders_v1';
+const CUSTOM_MONTHS_KEY = 'ourmoments_custom_months_v1';
+const HIDDEN_MONTHS_KEY = 'ourmoments_hidden_months_v1';
 
 const MONTH_LABELS: Record<string, string> = {
   '01': 'Januari',
@@ -49,6 +51,18 @@ function loadJsonArray<T>(key: string, fallback: T[]): T[] {
     if (raw) {
       const parsed = JSON.parse(raw) as T[];
       if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function loadJsonObject<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      return JSON.parse(raw) as T;
     }
   } catch {
     // ignore
@@ -183,6 +197,12 @@ export const AlbumPage: React.FC = () => {
   const [hiddenFolders, setHiddenFolders] = useState<string[]>(() =>
     loadJsonArray<string>(HIDDEN_FOLDERS_KEY, [])
   );
+  const [customMonthsByFolder, setCustomMonthsByFolder] = useState<Record<string, string[]>>(() =>
+    loadJsonObject<Record<string, string[]>>(CUSTOM_MONTHS_KEY, {})
+  );
+  const [hiddenMonthsByFolder, setHiddenMonthsByFolder] = useState<Record<string, string[]>>(() =>
+    loadJsonObject<Record<string, string[]>>(HIDDEN_MONTHS_KEY, {})
+  );
 
   const [stage, setStage] = useState<'years' | 'months' | 'album'>('years');
   const [openingEnvelope, setOpeningEnvelope] = useState<string | null>(null);
@@ -191,9 +211,11 @@ export const AlbumPage: React.FC = () => {
   const [layoutMode, setLayoutMode] = useState<'polaroid' | 'love-envelope'>('polaroid');
   const [deletePhotoMode, setDeletePhotoMode] = useState(false);
 
-  // Unified Flower Management Modal (Add Photo, Delete Photo, Add Folder, Delete Folder)
+  // Unified Flower Management Modal (Add/Delete Photo + Add/Delete Month + Add/Delete Folder)
   const [showFlowerMenu, setShowFlowerMenu] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [manageMonthTargetFolder, setManageMonthTargetFolder] = useState<string>('');
+  const [newMonthCode, setNewMonthCode] = useState<string>('01');
 
   // Focused 3D-flippable Polaroid Modal
   const [focusedPhoto, setFocusedPhoto] = useState<PhotoMemory | null>(null);
@@ -244,6 +266,22 @@ export const AlbumPage: React.FC = () => {
     }
   }, [hiddenFolders]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_MONTHS_KEY, JSON.stringify(customMonthsByFolder));
+    } catch {
+      // ignore
+    }
+  }, [customMonthsByFolder]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIDDEN_MONTHS_KEY, JSON.stringify(hiddenMonthsByFolder));
+    } catch {
+      // ignore
+    }
+  }, [hiddenMonthsByFolder]);
+
   // Sync custom uploaded photos from Supabase on mount
   useEffect(() => {
     let active = true;
@@ -280,9 +318,71 @@ export const AlbumPage: React.FC = () => {
   }, [allPhotos, selectedFolder]);
 
   const monthOptions = useMemo(() => {
-    const months = Array.from(new Set(folderPhotos.map((p) => p.date.slice(5, 7)))).sort();
+    const derived = folderPhotos.map((p) => p.date.slice(5, 7));
+    const customForFolder = customMonthsByFolder[selectedFolder] ?? [];
+    const hiddenSet = new Set(hiddenMonthsByFolder[selectedFolder] ?? []);
+    const months = Array.from(new Set([...derived, ...customForFolder]))
+      .filter((m) => !hiddenSet.has(m))
+      .sort();
     return ['Semua', ...months];
-  }, [folderPhotos]);
+  }, [folderPhotos, selectedFolder, customMonthsByFolder, hiddenMonthsByFolder]);
+
+  const activeManageFolder =
+    manageMonthTargetFolder ||
+    (selectedFolder !== 'Semua' ? selectedFolder : folderOptions.find((f) => f !== 'Semua') ?? '');
+
+  const monthsForManageFolder = useMemo(() => {
+    if (!activeManageFolder) return [];
+    const derived = allPhotos
+      .filter((p) => (p.folder || p.date.slice(0, 4)) === activeManageFolder)
+      .map((p) => p.date.slice(5, 7));
+    const custom = customMonthsByFolder[activeManageFolder] ?? [];
+    const hidden = new Set(hiddenMonthsByFolder[activeManageFolder] ?? []);
+    return Array.from(new Set([...derived, ...custom]))
+      .filter((m) => !hidden.has(m))
+      .sort();
+  }, [allPhotos, activeManageFolder, customMonthsByFolder, hiddenMonthsByFolder]);
+
+  const handleAddMonth = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeManageFolder) return;
+    setHiddenMonthsByFolder((prev) => ({
+      ...prev,
+      [activeManageFolder]: (prev[activeManageFolder] ?? []).filter((m) => m !== newMonthCode),
+    }));
+    setCustomMonthsByFolder((prev) => {
+      const existing = prev[activeManageFolder] ?? [];
+      if (existing.includes(newMonthCode)) return prev;
+      return { ...prev, [activeManageFolder]: [...existing, newMonthCode] };
+    });
+  };
+
+  const handleDeleteMonth = (folder: string, mCode: string) => {
+    setCustomMonthsByFolder((prev) => ({
+      ...prev,
+      [folder]: (prev[folder] ?? []).filter((m) => m !== mCode),
+    }));
+    setHiddenMonthsByFolder((prev) => {
+      const existing = prev[folder] ?? [];
+      if (existing.includes(mCode)) return prev;
+      return { ...prev, [folder]: [...existing, mCode] };
+    });
+    if (selectedFolder === folder && selectedMonth === mCode) {
+      setSelectedMonth('Semua');
+      if (stage === 'album') setStage('months');
+    }
+  };
+
+  const openUploadForCurrentContext = () => {
+    const targetYr = /^\d{4}$/.test(selectedFolder)
+      ? selectedFolder
+      : new Date().toISOString().slice(0, 4);
+    const targetMo =
+      selectedMonth !== 'Semua' ? selectedMonth : new Date().toISOString().slice(5, 7);
+    setPhotoFolder(selectedFolder === 'Semua' ? '' : selectedFolder);
+    setPhotoDate(`${targetYr}-${targetMo}-01`);
+    setShowUploadModal(true);
+  };
 
   const filteredPhotos = useMemo(() => {
     if (selectedMonth === 'Semua') return folderPhotos;
@@ -373,9 +473,14 @@ export const AlbumPage: React.FC = () => {
         };
 
     setHiddenFolders((prev) => prev.filter((f) => f !== targetFolder));
+    const newMo = photoDate.slice(5, 7);
+    setHiddenMonthsByFolder((prev) => ({
+      ...prev,
+      [targetFolder]: (prev[targetFolder] ?? []).filter((m) => m !== newMo),
+    }));
     setCustomPhotos((prev) => [...prev, newPhoto]);
     setSelectedFolder(targetFolder);
-    setSelectedMonth(photoDate.slice(5, 7));
+    setSelectedMonth(newMo);
     setStage('album');
     setShowUploadModal(false);
     setPreviewUrl('');
@@ -531,10 +636,10 @@ export const AlbumPage: React.FC = () => {
             minHeight: 0,
             overflowY: 'auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))',
-            gap: 14,
+            gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+            gap: 18,
             alignContent: 'center',
-            padding: '10px 4px',
+            padding: '14px 8px',
           }}
         >
           {folderOptions.map((folder) => {
@@ -595,10 +700,10 @@ export const AlbumPage: React.FC = () => {
             minHeight: 0,
             overflowY: 'auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))',
-            gap: 14,
+            gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+            gap: 18,
             alignContent: 'center',
-            padding: '10px 4px',
+            padding: '14px 8px',
           }}
         >
           {monthOptions.map((mCode, idx) => {
@@ -704,10 +809,7 @@ export const AlbumPage: React.FC = () => {
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setPhotoFolder(selectedFolder === 'Semua' ? '' : selectedFolder);
-                  setShowUploadModal(true);
-                }}
+                onClick={openUploadForCurrentContext}
                 className="btn-primary"
                 style={{ marginTop: 12, fontSize: 12.5 }}
               >
@@ -758,8 +860,8 @@ export const AlbumPage: React.FC = () => {
                     style={{
                       position: 'relative',
                       alignSelf: align,
-                      width: isSingle ? 'min(260px, 78%)' : 'min(220px, 64%)',
-                      padding: '10px 10px 12px',
+                      width: isSingle ? 'min(340px, 80%)' : 'min(330px, 68%)',
+                      padding: '12px 12px 14px',
                       borderRadius: 15,
                       transform: `rotate(${tilt}deg)`,
                       display: 'flex',
@@ -857,9 +959,9 @@ export const AlbumPage: React.FC = () => {
                 minHeight: 0,
                 overflowY: 'auto',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))',
-                gap: 14,
-                padding: '10px 4px 16px',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
+                gap: 18,
+                padding: '14px 8px 18px',
                 alignContent: 'start',
               }}
             >
@@ -1058,14 +1160,15 @@ export const AlbumPage: React.FC = () => {
                 gap: 8,
               }}
             >
-              <div style={{ fontSize: 12.5, fontWeight: 700 }}>Aksi Foto</div>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                Aksi Foto {selectedMonth !== 'Semua' ? `(Bulan ${MONTH_LABELS[selectedMonth] ?? selectedMonth})` : ''}
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => {
                     setShowFlowerMenu(false);
-                    setPhotoFolder(selectedFolder === 'Semua' ? '' : selectedFolder);
-                    setShowUploadModal(true);
+                    openUploadForCurrentContext();
                   }}
                   className="btn-primary"
                   style={{ fontSize: 12.5, padding: '9px 12px' }}
@@ -1092,6 +1195,99 @@ export const AlbumPage: React.FC = () => {
                   <Trash2 size={14} />
                   <span>{deletePhotoMode ? 'Matikan Hapus' : 'Hapus Foto'}</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Section 2: Tambah & Hapus Bulan */}
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 14,
+                background: 'var(--bg-primary)',
+                border: '1px solid color-mix(in srgb, var(--accent-secondary) 55%, transparent)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>Kelola Bulan</div>
+              <form onSubmit={handleAddMonth} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <select
+                  value={activeManageFolder}
+                  onChange={(e) => setManageMonthTargetFolder(e.target.value)}
+                  aria-label="Pilih folder untuk bulan"
+                  style={{
+                    flex: '1 1 110px',
+                    padding: '7px 9px',
+                    borderRadius: 10,
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--accent-secondary)',
+                    fontSize: 12,
+                  }}
+                >
+                  {folderOptions
+                    .filter((f) => f !== 'Semua')
+                    .map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                </select>
+                <select
+                  value={newMonthCode}
+                  onChange={(e) => setNewMonthCode(e.target.value)}
+                  aria-label="Pilih bulan"
+                  style={{
+                    flex: '1 1 110px',
+                    padding: '7px 9px',
+                    borderRadius: 10,
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--accent-secondary)',
+                    fontSize: 12,
+                  }}
+                >
+                  {Object.entries(MONTH_LABELS).map(([code, name]) => (
+                    <option key={code} value={code}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: 12 }}>
+                  + Bulan
+                </button>
+              </form>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {monthsForManageFolder.map((mCode) => (
+                  <div
+                    key={mCode}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--accent-secondary)',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span>{MONTH_LABELS[mCode] ?? mCode}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMonth(activeManageFolder, mCode)}
+                      aria-label={`Hapus bulan ${MONTH_LABELS[mCode] ?? mCode}`}
+                      style={{
+                        color: 'var(--status-locked)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 

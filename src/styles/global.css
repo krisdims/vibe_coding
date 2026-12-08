@@ -91,8 +91,15 @@ button {
 
 @media (min-width: 768px) {
   .layer-page {
-    max-width: 760px;
-    padding: 104px 28px 84px;
+    max-width: 960px;
+    padding: 96px 32px 86px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .layer-page {
+    max-width: 1120px;
+    padding: 96px 40px 88px;
   }
 }
 

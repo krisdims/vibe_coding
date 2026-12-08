@@ -317,8 +317,8 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
                       style={{
                         position: 'relative',
                         alignSelf: isEven ? 'flex-start' : 'flex-end',
-                        width: 'min(320px, 88%)',
-                        padding: '18px 14px 13px',
+                        width: 'min(420px, 86%)',
+                        padding: '18px 16px 14px',
                         borderRadius: 12,
                         transform: `rotate(${tilt}deg)`,
                         display: 'flex',
