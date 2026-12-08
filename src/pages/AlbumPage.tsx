@@ -208,7 +208,7 @@ export const AlbumPage: React.FC = () => {
   const [openingEnvelope, setOpeningEnvelope] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string>('Semua');
   const [selectedMonth, setSelectedMonth] = useState<string>('Semua');
-  const [layoutMode, setLayoutMode] = useState<'polaroid' | 'love-envelope'>('polaroid');
+  const [layoutMode, setLayoutMode] = useState<'polaroid' | 'polaroid-love'>('polaroid');
   const [deletePhotoMode, setDeletePhotoMode] = useState(false);
 
   // Unified Flower Management Modal (Add/Delete Photo by Year/Month + Add/Delete Month + Add/Delete Folder)
@@ -517,6 +517,59 @@ export const AlbumPage: React.FC = () => {
     }
   };
 
+  // Compute heart-shaped coordinates for Polaroid Love layout
+  const heartPolaroidNodes = useMemo(() => {
+    const n = filteredPhotos.length;
+    if (n === 0) return [];
+    if (n === 1) {
+      return [{ photo: filteredPhotos[0], x: 50, y: 48, tilt: -2, size: 150 }];
+    }
+
+    const getHeartPoint = (t: number, scale = 1) => {
+      const rawX = 16 * Math.pow(Math.sin(t), 3);
+      const rawY = -(
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+      );
+      // Normalize rawX [-16..16] and rawY [-12..17] into container percentages
+      const x = 50 + (rawX / 16) * 37 * scale;
+      const y = 47 + ((rawY - 2) / 15) * 35 * scale;
+      return { x, y };
+    };
+
+    const outerCount = Math.min(n, 10);
+    const innerCount = Math.max(0, n - 10);
+    const nodes: { photo: PhotoMemory; x: number; y: number; tilt: number; size: number }[] = [];
+
+    for (let i = 0; i < outerCount; i++) {
+      const t = (i / outerCount) * Math.PI * 2;
+      const { x, y } = getHeartPoint(t, 1);
+      nodes.push({
+        photo: filteredPhotos[i],
+        x,
+        y,
+        tilt: i % 2 === 0 ? -4 : 4,
+        size: outerCount <= 6 ? 104 : 86,
+      });
+    }
+
+    for (let j = 0; j < innerCount; j++) {
+      const t = (j / innerCount) * Math.PI * 2 + 0.3;
+      const { x, y } = getHeartPoint(t, 0.52);
+      nodes.push({
+        photo: filteredPhotos[outerCount + j],
+        x,
+        y,
+        tilt: j % 2 === 0 ? 3 : -3,
+        size: 74,
+      });
+    }
+
+    return nodes;
+  }, [filteredPhotos]);
+
   const openPhotoModal = (photo: PhotoMemory) => {
     if (deletePhotoMode) {
       handleDeletePhoto(photo.id);
@@ -581,7 +634,7 @@ export const AlbumPage: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                setLayoutMode((m) => (m === 'polaroid' ? 'love-envelope' : 'polaroid'))
+                setLayoutMode((m) => (m === 'polaroid' ? 'polaroid-love' : 'polaroid'))
               }
               className="btn-soft"
               style={{ padding: '6px 11px', fontSize: 11.5 }}
@@ -590,7 +643,7 @@ export const AlbumPage: React.FC = () => {
               {layoutMode === 'polaroid' ? (
                 <>
                   <Heart size={13} />
-                  <span>Amplop Love</span>
+                  <span>Polaroid Love</span>
                 </>
               ) : (
                 <>
@@ -971,94 +1024,106 @@ export const AlbumPage: React.FC = () => {
               })}
             </div>
           ) : (
-            /* Love-Shaped Envelope Photo Layout */
+            /* Polaroid Photos Lined Up in Heart / Love Shape */
             <div
               style={{
+                position: 'relative',
                 width: '100%',
                 flex: 1,
                 minHeight: 0,
-                overflowY: 'auto',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
-                gap: 18,
-                padding: '14px 8px 18px',
-                alignContent: 'start',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
               }}
             >
-              {filteredPhotos.map((photo, idx) => (
-                <div
-                  key={photo.id}
-                  className="keepsake-card"
+              <div
+                style={{
+                  position: 'relative',
+                  width: 'min(520px, 96vw)',
+                  height: 'min(450px, 60dvh)',
+                }}
+              >
+                {/* Dashed Heart Guide Line */}
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
                   style={{
-                    position: 'relative',
-                    padding: '12px 10px 10px',
-                    borderRadius: 18,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                    transform: `rotate(${idx % 2 === 0 ? -1.8 : 1.8}deg)`,
-                    borderColor: deletePhotoMode ? 'var(--status-locked)' : undefined,
+                    position: 'absolute',
+                    inset: '8% 10%',
+                    width: '80%',
+                    height: '84%',
+                    pointerEvents: 'none',
+                    opacity: 0.35,
                   }}
                 >
-                  {/* Direct Delete Photo Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePhoto(photo.id)}
-                    aria-label={`Hapus foto ${photo.caption}`}
-                    title="Hapus foto"
+                  <path
+                    d="M50 88 C50 88 10 62 10 32 C10 17 22 8 34 8 C43 8 47 13 50 19 C53 13 57 8 66 8 C78 8 90 17 90 32 C90 62 50 88 50 88 Z"
+                    fill="none"
+                    stroke="var(--accent-primary)"
+                    strokeWidth="1.2"
+                    strokeDasharray="2.5 2.5"
+                  />
+                </svg>
+
+                {heartPolaroidNodes.map(({ photo, x, y, tilt, size }) => (
+                  <div
+                    key={photo.id}
+                    className="keepsake-card"
                     style={{
                       position: 'absolute',
-                      top: 7,
-                      right: 7,
-                      zIndex: 5,
-                      width: 24,
-                      height: 24,
-                      borderRadius: '50%',
-                      background: 'color-mix(in srgb, var(--surface-card) 92%, transparent)',
-                      color: 'var(--status-locked)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.14)',
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: size,
+                      padding: '5px 5px 7px',
+                      borderRadius: 10,
+                      transform: `translate(-50%, -50%) rotate(${tilt}deg)`,
+                      zIndex: 3,
+                      borderColor: deletePhotoMode ? 'var(--status-locked)' : undefined,
+                      boxShadow: '0 8px 18px rgba(0,0,0,0.14)',
                     }}
                   >
-                    <Trash2 size={12} />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePhoto(photo.id)}
+                      aria-label={`Hapus foto ${photo.caption}`}
+                      title="Hapus foto"
+                      style={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        zIndex: 6,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--accent-secondary)',
+                        color: 'var(--status-locked)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Trash2 size={10} />
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openPhotoModal(photo)}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <div style={{ position: 'relative', width: 126, height: 112 }}>
-                      <svg
-                        viewBox="0 0 120 108"
-                        width="100%"
-                        height="100%"
-                        style={{ position: 'absolute', inset: 0 }}
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M60 101 C60 101 9 70 9 34 C9 16 22 5 38 5 C48 5 55 11 60 18 C65 11 72 5 82 5 C98 5 111 16 111 34 C111 70 60 101 60 101 Z"
-                          fill="var(--bg-primary)"
-                          stroke="var(--accent-primary)"
-                          strokeWidth="2.5"
-                        />
-                      </svg>
-
+                    <button
+                      type="button"
+                      onClick={() => openPhotoModal(photo)}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        textAlign: 'center',
+                      }}
+                    >
                       <div
                         style={{
-                          position: 'absolute',
-                          inset: 6,
-                          clipPath:
-                            'path("M54 88 C54 88 8 60 8 28 C8 14 19 5 32 5 C41 5 48 11 54 17 C60 11 67 5 76 5 C89 5 100 14 100 28 C100 60 54 88 54 88 Z")',
+                          width: '100%',
+                          aspectRatio: '1 / 1',
+                          borderRadius: 6,
                           overflow: 'hidden',
                         }}
                       >
@@ -1074,33 +1139,10 @@ export const AlbumPage: React.FC = () => {
                       </div>
 
                       <div
-                        aria-hidden="true"
-                        style={{
-                          position: 'absolute',
-                          bottom: 2,
-                          left: '50%',
-                          transform: 'translateX(-50%)',
-                          width: 22,
-                          height: 22,
-                          borderRadius: '50%',
-                          background: 'var(--accent-primary)',
-                          color: 'var(--surface-card)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                        }}
-                      >
-                        <Heart size={11} fill="currentColor" />
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'center', width: '100%' }}>
-                      <div
                         className="font-handwriting"
                         style={{
-                          fontSize: 17,
-                          lineHeight: 1.15,
+                          fontSize: 12.5,
+                          lineHeight: 1.05,
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1108,13 +1150,10 @@ export const AlbumPage: React.FC = () => {
                       >
                         {photo.caption}
                       </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        {formatIndonesianDate(photo.date)}
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              ))}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </>
