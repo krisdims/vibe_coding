@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Crop,
   Flower2,
   FolderMinus,
   FolderPlus,
@@ -8,12 +9,14 @@ import {
   ImagePlus,
   Layers,
   MapPin,
+  Pencil,
   RotateCw,
   StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
 import { MonthCuteIcon } from '../components/MonthCuteIcon';
+import { PhotoCropEditor } from '../components/PhotoCropEditor';
 import { PHOTO_MEMORIES } from '../data/memories';
 import {
   deleteRemotePhoto,
@@ -234,9 +237,12 @@ export const AlbumPage: React.FC = () => {
   const [focusedPhoto, setFocusedPhoto] = useState<PhotoMemory | null>(null);
   const [isModalFlipped, setIsModalFlipped] = useState(false);
 
-  // Upload photo modal state
+  // Upload & Edit/Crop photo modal state
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
+  const [rawImageUrl, setRawImageUrl] = useState<string>('');
   const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [isCropping, setIsCropping] = useState(false);
   const [photoDate, setPhotoDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [photoFolder, setPhotoFolder] = useState<string>('');
   const [photoLabel, setPhotoLabel] = useState('');
@@ -498,19 +504,48 @@ export const AlbumPage: React.FC = () => {
     if (!file) return;
     setIsProcessingImg(true);
     try {
-      const compressed = await compressImageToDataUrl(file);
+      const compressed = await compressImageToDataUrl(file, 1400, 0.9);
+      setRawImageUrl(compressed);
       setPreviewUrl(compressed);
+      setIsCropping(true);
     } finally {
       setIsProcessingImg(false);
       e.target.value = '';
     }
   };
 
+  const openEditPhoto = (photo: PhotoMemory) => {
+    setFocusedPhoto(null);
+    setEditingPhotoId(photo.id);
+    setRawImageUrl(photo.imageUrl ?? '');
+    setPreviewUrl(photo.imageUrl ?? '');
+    setIsCropping(false);
+    setPhotoDate(photo.date);
+    setPhotoFolder(photo.folder ?? photo.date.slice(0, 4));
+    setPhotoLabel(photo.label);
+    setPhotoLocation(photo.location);
+    setPhotoCaption(photo.caption);
+    setPhotoStory(photo.story);
+    setShowUploadModal(true);
+  };
+
+  const closeUploadModal = () => {
+    setShowUploadModal(false);
+    setEditingPhotoId(null);
+    setRawImageUrl('');
+    setPreviewUrl('');
+    setIsCropping(false);
+    setPhotoFolder('');
+    setPhotoLabel('');
+    setPhotoLocation('');
+    setPhotoCaption('');
+    setPhotoStory('');
+  };
+
   const handleSavePhoto = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!previewUrl || !photoCaption.trim()) return;
+    if ((!previewUrl && !editingPhotoId) || !photoCaption.trim()) return;
 
-    const id = `custom-photo-${Date.now()}`;
     const targetFolder = photoFolder.trim() || photoDate.slice(0, 4);
     const meta = {
       date: photoDate,
@@ -521,16 +556,46 @@ export const AlbumPage: React.FC = () => {
       story: photoStory.trim() || photoCaption.trim(),
     };
 
-    const remoteSaved = await uploadAndSaveRemotePhoto(id, previewUrl, meta);
-    const newPhoto: PhotoMemory = remoteSaved
-      ? { ...remoteSaved, folder: targetFolder }
-      : {
-          id,
-          ...meta,
-          scene: 'sunset-walk',
-          imageUrl: previewUrl,
-          isCustom: true,
-        };
+    if (editingPhotoId) {
+      const existing = allPhotos.find((p) => p.id === editingPhotoId);
+      const isCustomExisting = customPhotos.some((p) => p.id === editingPhotoId);
+      const finalImage = previewUrl || existing?.imageUrl;
+
+      let updatedPhoto: PhotoMemory = {
+        id: editingPhotoId,
+        ...meta,
+        scene: existing?.scene ?? 'sunset-walk',
+        imageUrl: finalImage,
+        isCustom: true,
+      };
+
+      if (previewUrl && previewUrl.startsWith('data:')) {
+        const remoteSaved = await uploadAndSaveRemotePhoto(editingPhotoId, previewUrl, meta);
+        if (remoteSaved) {
+          updatedPhoto = { ...remoteSaved, folder: targetFolder };
+        }
+      }
+
+      if (isCustomExisting) {
+        setCustomPhotos((prev) => prev.map((p) => (p.id === editingPhotoId ? updatedPhoto : p)));
+      } else {
+        setDeletedPhotoIds((prev) => (prev.includes(editingPhotoId) ? prev : [...prev, editingPhotoId]));
+        setCustomPhotos((prev) => [...prev, { ...updatedPhoto, id: `custom-photo-${Date.now()}` }]);
+      }
+    } else {
+      const id = `custom-photo-${Date.now()}`;
+      const remoteSaved = await uploadAndSaveRemotePhoto(id, previewUrl, meta);
+      const newPhoto: PhotoMemory = remoteSaved
+        ? { ...remoteSaved, folder: targetFolder }
+        : {
+            id,
+            ...meta,
+            scene: 'sunset-walk',
+            imageUrl: previewUrl,
+            isCustom: true,
+          };
+      setCustomPhotos((prev) => [...prev, newPhoto]);
+    }
 
     setHiddenFolders((prev) => prev.filter((f) => f !== targetFolder));
     const newMo = photoDate.slice(5, 7);
@@ -538,17 +603,10 @@ export const AlbumPage: React.FC = () => {
       ...prev,
       [targetFolder]: (prev[targetFolder] ?? []).filter((m) => m !== newMo),
     }));
-    setCustomPhotos((prev) => [...prev, newPhoto]);
     setSelectedFolder(targetFolder);
     setSelectedMonth(newMo);
     setStage('album');
-    setShowUploadModal(false);
-    setPreviewUrl('');
-    setPhotoFolder('');
-    setPhotoLabel('');
-    setPhotoLocation('');
-    setPhotoCaption('');
-    setPhotoStory('');
+    closeUploadModal();
   };
 
   const handleDeletePhoto = (id: string) => {
@@ -1842,22 +1900,40 @@ export const AlbumPage: React.FC = () => {
                     {focusedPhoto.location}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeletePhoto(focusedPhoto.id);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      color: 'var(--status-locked)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <Trash2 size={13} /> Hapus
-                  </button>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditPhoto(focusedPhoto);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        color: 'var(--accent-primary)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Pencil size={13} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeletePhoto(focusedPhoto.id);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        color: 'var(--status-locked)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Trash2 size={13} /> Hapus
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1865,14 +1941,14 @@ export const AlbumPage: React.FC = () => {
         </div>
       )}
 
-      {/* Upload Photo Modal */}
+      {/* Upload & Edit/Crop Photo Modal */}
       {showUploadModal && (
         <div
           className="layer-modal"
           role="dialog"
           aria-modal="true"
-          aria-label="Tambah foto kenangan"
-          onClick={() => setShowUploadModal(false)}
+          aria-label="Tambah atau edit foto kenangan"
+          onClick={closeUploadModal}
         >
           <form
             onSubmit={handleSavePhoto}
@@ -1881,7 +1957,7 @@ export const AlbumPage: React.FC = () => {
             style={{
               width: '100%',
               maxWidth: 440,
-              maxHeight: '85dvh',
+              maxHeight: '86dvh',
               overflowY: 'auto',
               padding: 20,
               display: 'flex',
@@ -1891,11 +1967,15 @@ export const AlbumPage: React.FC = () => {
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h3 className="font-display" style={{ fontSize: 19 }}>
-                Tambah Foto ke Album
+                {isCropping
+                  ? 'Crop & Atur Posisi Foto'
+                  : editingPhotoId
+                  ? 'Edit Foto Kenangan'
+                  : 'Tambah Foto ke Album'}
               </h3>
               <button
                 type="button"
-                onClick={() => setShowUploadModal(false)}
+                onClick={closeUploadModal}
                 aria-label="Tutup form foto"
                 style={{
                   width: 30,
@@ -1919,137 +1999,180 @@ export const AlbumPage: React.FC = () => {
               style={{ display: 'none' }}
             />
 
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              style={{
-                width: '100%',
-                height: 130,
-                borderRadius: 14,
-                border: '1.5px dashed var(--accent-primary)',
-                background: 'var(--bg-primary)',
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexDirection: 'column',
-                gap: 6,
-              }}
-            >
-              {previewUrl ? (
-                <img src={previewUrl} alt="Pratinjau foto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                <>
-                  <ImagePlus size={22} style={{ color: 'var(--accent-primary)' }} />
-                  <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {isProcessingImg ? 'Memproses gambar...' : 'Pilih Foto dari Perangkat'}
-                  </span>
-                </>
-              )}
-            </button>
+            {isCropping && (rawImageUrl || previewUrl) ? (
+              <PhotoCropEditor
+                sourceUrl={rawImageUrl || previewUrl}
+                onCancel={() => setIsCropping(false)}
+                onApply={(cropped) => {
+                  setPreviewUrl(cropped);
+                  setIsCropping(false);
+                }}
+              />
+            ) : (
+              <>
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      width: '100%',
+                      height: 150,
+                      borderRadius: 14,
+                      border: '1.5px dashed var(--accent-primary)',
+                      background: 'var(--bg-primary)',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    {previewUrl ? (
+                      <img src={previewUrl} alt="Pratinjau foto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <>
+                        <ImagePlus size={22} style={{ color: 'var(--accent-primary)' }} />
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          {isProcessingImg ? 'Memproses gambar...' : 'Pilih Foto dari Perangkat'}
+                        </span>
+                      </>
+                    )}
+                  </button>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Tanggal
-                </label>
-                <input
-                  type="date"
-                  value={photoDate}
-                  onChange={(e) => setPhotoDate(e.target.value)}
-                  required
-                  style={{
-                    padding: '7px 10px',
-                    borderRadius: 10,
-                    background: 'var(--bg-primary)',
-                    border: '1px solid var(--accent-secondary)',
-                    fontSize: 12.5,
-                  }}
-                />
-              </div>
+                  {previewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!rawImageUrl) setRawImageUrl(previewUrl);
+                        setIsCropping(true);
+                      }}
+                      className="btn-soft"
+                      style={{
+                        position: 'absolute',
+                        bottom: 8,
+                        right: 8,
+                        padding: '5px 10px',
+                        fontSize: 11.5,
+                        background: 'color-mix(in srgb, var(--surface-card) 92%, transparent)',
+                      }}
+                    >
+                      <Crop size={12} />
+                      <span>Crop / Edit</span>
+                    </button>
+                  )}
+                </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Folder (kosong = tahun)
-                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={photoDate}
+                      onChange={(e) => setPhotoDate(e.target.value)}
+                      required
+                      style={{
+                        padding: '7px 10px',
+                        borderRadius: 10,
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--accent-secondary)',
+                        fontSize: 12.5,
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Folder (kosong = tahun)
+                    </label>
+                    <input
+                      type="text"
+                      value={photoFolder}
+                      onChange={(e) => setPhotoFolder(e.target.value)}
+                      placeholder={photoDate.slice(0, 4)}
+                      style={{
+                        padding: '7px 10px',
+                        borderRadius: 10,
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--accent-secondary)',
+                        fontSize: 12.5,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <input
+                    type="text"
+                    value={photoLabel}
+                    onChange={(e) => setPhotoLabel(e.target.value)}
+                    placeholder="Label momen..."
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--accent-secondary)',
+                      fontSize: 13,
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={photoLocation}
+                    onChange={(e) => setPhotoLocation(e.target.value)}
+                    placeholder="Lokasi foto (opsional)"
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--accent-secondary)',
+                      fontSize: 13,
+                    }}
+                  />
+                </div>
+
                 <input
                   type="text"
-                  value={photoFolder}
-                  onChange={(e) => setPhotoFolder(e.target.value)}
-                  placeholder={photoDate.slice(0, 4)}
+                  value={photoCaption}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                  placeholder="Caption singkat di bawah Polaroid..."
+                  required
                   style={{
-                    padding: '7px 10px',
+                    padding: '8px 12px',
                     borderRadius: 10,
                     background: 'var(--bg-primary)',
                     border: '1px solid var(--accent-secondary)',
-                    fontSize: 12.5,
+                    fontSize: 13,
                   }}
                 />
-              </div>
-            </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <input
-                type="text"
-                value={photoLabel}
-                onChange={(e) => setPhotoLabel(e.target.value)}
-                placeholder="Label momen..."
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  background: 'var(--bg-primary)',
-                  border: '1px solid var(--accent-secondary)',
-                  fontSize: 13,
-                }}
-              />
-              <input
-                type="text"
-                value={photoLocation}
-                onChange={(e) => setPhotoLocation(e.target.value)}
-                placeholder="Lokasi foto (opsional)"
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  background: 'var(--bg-primary)',
-                  border: '1px solid var(--accent-secondary)',
-                  fontSize: 13,
-                }}
-              />
-            </div>
+                <textarea
+                  value={photoStory}
+                  onChange={(e) => setPhotoStory(e.target.value)}
+                  placeholder="Cerita di balik foto ini..."
+                  rows={2}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 10,
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--accent-secondary)',
+                    fontSize: 13,
+                    resize: 'none',
+                  }}
+                />
 
-            <input
-              type="text"
-              value={photoCaption}
-              onChange={(e) => setPhotoCaption(e.target.value)}
-              placeholder="Caption singkat di bawah Polaroid..."
-              required
-              style={{
-                padding: '8px 12px',
-                borderRadius: 10,
-                background: 'var(--bg-primary)',
-                border: '1px solid var(--accent-secondary)',
-                fontSize: 13,
-              }}
-            />
-
-            <textarea
-              value={photoStory}
-              onChange={(e) => setPhotoStory(e.target.value)}
-              placeholder="Cerita di balik foto ini..."
-              rows={2}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 10,
-                background: 'var(--bg-primary)',
-                border: '1px solid var(--accent-secondary)',
-                fontSize: 13,
-                resize: 'none',
-              }}
-            />
-
-            <button type="submit" className="btn-primary" disabled={!previewUrl || isProcessingImg}>
-              Simpan ke Amplop {photoFolder.trim() || photoDate.slice(0, 4)}
-            </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={(!previewUrl && !editingPhotoId) || isProcessingImg}
+                >
+                  {editingPhotoId
+                    ? 'Simpan Perubahan'
+                    : `Simpan ke Amplop ${photoFolder.trim() || photoDate.slice(0, 4)}`}
+                </button>
+              </>
+            )}
           </form>
         </div>
       )}
