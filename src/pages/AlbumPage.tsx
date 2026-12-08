@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MonthCuteIcon } from '../components/MonthCuteIcon';
 import { PHOTO_MEMORIES } from '../data/memories';
 import {
   deleteRemotePhoto,
@@ -600,9 +601,17 @@ export const AlbumPage: React.FC = () => {
             padding: '10px 4px',
           }}
         >
-          {monthOptions.map((mCode) => {
+          {monthOptions.map((mCode, idx) => {
             const isOpening = openingEnvelope === `m-${mCode}`;
             const label = mCode === 'Semua' ? 'Semua Bulan' : MONTH_LABELS[mCode] ?? mCode;
+            const cardRadiusOptions = [
+              '28px 28px 18px 18px',
+              '18px 34px 18px 34px',
+              '34px 18px 34px 18px',
+              '26px',
+            ];
+            const cardRadius = cardRadiusOptions[idx % cardRadiusOptions.length];
+            const tilt = idx % 2 === 0 ? -2 : 2;
             return (
               <button
                 key={mCode}
@@ -610,35 +619,21 @@ export const AlbumPage: React.FC = () => {
                 onClick={() => handleOpenMonthEnvelope(mCode)}
                 className="keepsake-card"
                 style={{
-                  padding: '18px 12px 14px',
+                  position: 'relative',
+                  padding: '20px 12px 14px',
+                  borderRadius: cardRadius,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: 9,
-                  transform: isOpening ? 'scale(1.06) translateY(-4px)' : 'scale(1)',
+                  gap: 8,
+                  transform: isOpening
+                    ? 'scale(1.07) translateY(-4px) rotate(0deg)'
+                    : `rotate(${tilt}deg)`,
                   transition: 'transform 260ms var(--ease-spring)',
                 }}
               >
-                <svg width="78" height="64" viewBox="0 0 92 78" fill="none" aria-hidden="true">
-                  <path
-                    d="M46 72 C46 72 10 50 10 26 C10 14 19 6 30 6 C38 6 43.5 11 46 16 C48.5 11 54 6 62 6 C73 6 82 14 82 26 C82 50 46 72 46 72 Z"
-                    fill="var(--bg-primary)"
-                    stroke="var(--accent-primary)"
-                    strokeWidth="2.4"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d={isOpening ? 'M14 24 L46 6 L78 24' : 'M14 24 L46 48 L78 24'}
-                    fill="color-mix(in srgb, var(--accent-secondary) 48%, var(--surface-card))"
-                    stroke="var(--accent-primary)"
-                    strokeWidth="2.2"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M46 53 C46 53 38 47.5 38 42.5 C38 39.8 40 38 42.5 38 C44.2 38 45.4 39 46 40.2 C46.6 39 47.8 38 49.5 38 C52 38 54 39.8 54 42.5 C54 47.5 46 53 46 53 Z"
-                    fill="var(--accent-primary)"
-                  />
-                </svg>
+                <div className="washi-tape" style={{ width: 52, height: 15, top: -7 }} />
+                <MonthCuteIcon monthCode={mCode} />
 
                 <span className="font-display" style={{ fontSize: 16.5, color: 'var(--text-primary)' }}>
                   {label}
