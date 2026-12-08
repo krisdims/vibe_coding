@@ -17,7 +17,7 @@ npm run build
 
 ## Kode Rahasia Default
 
-* **Passcode default:** `140522` (14 Mei 2022)
+* **Passcode default:** `21122025` (21 Desember 2025)
 * Validasi menggunakan perbandingan hash SHA-256 (`passwordHash` di `src/data/config.ts`).
 
 ## Setup Supabase (Sekali Saja)

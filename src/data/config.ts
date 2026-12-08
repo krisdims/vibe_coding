@@ -16,19 +16,19 @@ export const GIFT_CONFIG = {
   introQuote:
     '“Beberapa momen terlalu hangat untuk sekadar diingat sepintas—mereka pantas punya kotak kecilnya sendiri agar bisa kita buka kembali, tahun demi tahun.”',
   // Tanggal mulai kenangan (YYYY-MM-DDTHH:mm:ss) — mudah diubah kapan saja
-  startDate: '2022-05-14T18:30:00',
-  // SHA-256 hash dari passcode default "140522" (14 Mei 2022)
+  startDate: '2025-12-21T00:00:00',
+  // SHA-256 hash dari passcode "21122025" (21 Desember 2025)
   // Ubah hash ini jika ingin mengganti kata sandi tanpa menaruh teks asli di kode
-  passwordHash: '3e630e2f5c779bffc4df32158afb383534332efe0361c37bd92977e123f0881b',
+  passwordHash: '277128afb60691c0327c94ef3b1644ad26ee972f1c577ce098e72efdbaaa8f5c',
   passwordHint:
-    'Sst... coba 6 angka tanggal pertemuan pertama kita: 14 Mei 2022 (DDMMYY).',
+    'Sst... coba 8 angka tanggal jadian kita: 21 Desember 2025 (DDMMYYYY).',
   celebrations: [
     {
       id: 'anniversary',
       label: 'Hari Jadi Kita',
-      month: 5,
-      day: 14,
-      originYear: 2022,
+      month: 12,
+      day: 21,
+      originYear: 2025,
       emoji: '✨',
     },
     {
