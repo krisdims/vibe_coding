@@ -211,11 +211,13 @@ export const AlbumPage: React.FC = () => {
   const [layoutMode, setLayoutMode] = useState<'polaroid' | 'love-envelope'>('polaroid');
   const [deletePhotoMode, setDeletePhotoMode] = useState(false);
 
-  // Unified Flower Management Modal (Add/Delete Photo + Add/Delete Month + Add/Delete Folder)
+  // Unified Flower Management Modal (Add/Delete Photo by Year/Month + Add/Delete Month + Add/Delete Folder)
   const [showFlowerMenu, setShowFlowerMenu] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [manageMonthTargetFolder, setManageMonthTargetFolder] = useState<string>('');
   const [newMonthCode, setNewMonthCode] = useState<string>('01');
+  const [photoActionFolder, setPhotoActionFolder] = useState<string>('Semua');
+  const [photoActionMonth, setPhotoActionMonth] = useState<string>('Semua');
 
   // Focused 3D-flippable Polaroid Modal
   const [focusedPhoto, setFocusedPhoto] = useState<PhotoMemory | null>(null);
@@ -373,15 +375,29 @@ export const AlbumPage: React.FC = () => {
     }
   };
 
-  const openUploadForCurrentContext = () => {
-    const targetYr = /^\d{4}$/.test(selectedFolder)
-      ? selectedFolder
+  const photosMatchingActionFilter = useMemo(() => {
+    return allPhotos.filter((p) => {
+      const f = p.folder || p.date.slice(0, 4);
+      const m = p.date.slice(5, 7);
+      const matchFolder = photoActionFolder === 'Semua' || f === photoActionFolder;
+      const matchMonth = photoActionMonth === 'Semua' || m === photoActionMonth;
+      return matchFolder && matchMonth;
+    });
+  }, [allPhotos, photoActionFolder, photoActionMonth]);
+
+  const openUploadForTarget = (folderTarget: string, monthTarget: string) => {
+    const yr = /^\d{4}$/.test(folderTarget)
+      ? folderTarget
       : new Date().toISOString().slice(0, 4);
-    const targetMo =
-      selectedMonth !== 'Semua' ? selectedMonth : new Date().toISOString().slice(5, 7);
-    setPhotoFolder(selectedFolder === 'Semua' ? '' : selectedFolder);
-    setPhotoDate(`${targetYr}-${targetMo}-01`);
+    const mo =
+      monthTarget !== 'Semua' ? monthTarget : new Date().toISOString().slice(5, 7);
+    setPhotoFolder(folderTarget === 'Semua' ? '' : folderTarget);
+    setPhotoDate(`${yr}-${mo}-01`);
     setShowUploadModal(true);
+  };
+
+  const openUploadForCurrentContext = () => {
+    openUploadForTarget(selectedFolder, selectedMonth);
   };
 
   const filteredPhotos = useMemo(() => {
@@ -588,7 +604,11 @@ export const AlbumPage: React.FC = () => {
           {/* Single Flower Button for Add/Delete Photo & Add/Delete Folder */}
           <button
             type="button"
-            onClick={() => setShowFlowerMenu(true)}
+            onClick={() => {
+              setPhotoActionFolder(selectedFolder);
+              setPhotoActionMonth(selectedMonth);
+              setShowFlowerMenu(true);
+            }}
             className="btn-primary"
             style={{ padding: '6px 12px', fontSize: 11.5 }}
             title="Tambah/hapus foto & tambah/hapus folder"
@@ -1148,7 +1168,7 @@ export const AlbumPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Section 1: Tambah & Hapus Foto */}
+            {/* Section 1: Tambah & Hapus Foto berdasarkan Folder Tahun atau Bulan */}
             <div
               style={{
                 padding: 12,
@@ -1161,14 +1181,57 @@ export const AlbumPage: React.FC = () => {
               }}
             >
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                Aksi Foto {selectedMonth !== 'Semua' ? `(Bulan ${MONTH_LABELS[selectedMonth] ?? selectedMonth})` : ''}
+                Tambah &amp; Hapus Foto (Pilih Tahun / Bulan)
               </div>
+
+              {/* Filter Folder Tahun & Bulan */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <select
+                  value={photoActionFolder}
+                  onChange={(e) => setPhotoActionFolder(e.target.value)}
+                  aria-label="Pilih folder atau tahun foto"
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: 10,
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--accent-secondary)',
+                    fontSize: 12,
+                  }}
+                >
+                  {folderOptions.map((f) => (
+                    <option key={f} value={f}>
+                      {f === 'Semua' ? 'Semua Tahun/Folder' : f}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={photoActionMonth}
+                  onChange={(e) => setPhotoActionMonth(e.target.value)}
+                  aria-label="Pilih bulan foto"
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: 10,
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--accent-secondary)',
+                    fontSize: 12,
+                  }}
+                >
+                  <option value="Semua">Semua Bulan</option>
+                  {Object.entries(MONTH_LABELS).map(([code, name]) => (
+                    <option key={code} value={code}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => {
                     setShowFlowerMenu(false);
-                    openUploadForCurrentContext();
+                    openUploadForTarget(photoActionFolder, photoActionMonth);
                   }}
                   className="btn-primary"
                   style={{ fontSize: 12.5, padding: '9px 12px' }}
@@ -1181,6 +1244,8 @@ export const AlbumPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setShowFlowerMenu(false);
+                    setSelectedFolder(photoActionFolder);
+                    setSelectedMonth(photoActionMonth);
                     setStage('album');
                     setDeletePhotoMode((m) => !m);
                   }}
@@ -1193,8 +1258,88 @@ export const AlbumPage: React.FC = () => {
                   }}
                 >
                   <Trash2 size={14} />
-                  <span>{deletePhotoMode ? 'Matikan Hapus' : 'Hapus Foto'}</span>
+                  <span>{deletePhotoMode ? 'Matikan Mode Hapus' : 'Mode Hapus di Album'}</span>
                 </button>
+              </div>
+
+              {/* Direct Delete List for Chosen Folder/Year & Month */}
+              <div
+                style={{
+                  maxHeight: 150,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  paddingTop: 2,
+                }}
+              >
+                {photosMatchingActionFilter.length === 0 ? (
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', textAlign: 'center', padding: 6 }}>
+                    Belum ada foto pada pilihan ini.
+                  </div>
+                ) : (
+                  photosMatchingActionFilter.map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '5px 8px',
+                        borderRadius: 10,
+                        background: 'var(--surface-card)',
+                        border: '1px solid color-mix(in srgb, var(--accent-secondary) 55%, transparent)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <div style={{ width: 32, height: 26, borderRadius: 6, overflow: 'hidden', flexShrink: 0 }}>
+                          {p.imageUrl ? (
+                            <img src={p.imageUrl} alt={p.caption} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ) : (
+                            <PolaroidArtwork scene={p.scene} />
+                          )}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {p.caption}
+                          </div>
+                          <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                            {formatIndonesianDate(p.date)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePhoto(p.id)}
+                        aria-label={`Hapus foto ${p.caption}`}
+                        style={{
+                          padding: '4px 8px',
+                          borderRadius: 8,
+                          background: 'color-mix(in srgb, var(--status-locked) 14%, transparent)',
+                          color: 'var(--status-locked)',
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trash2 size={11} /> Hapus
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
