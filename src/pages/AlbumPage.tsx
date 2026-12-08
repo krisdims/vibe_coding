@@ -9,6 +9,7 @@ import {
   Layers,
   MapPin,
   RotateCw,
+  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
@@ -19,7 +20,7 @@ import {
   fetchRemotePhotos,
   uploadAndSaveRemotePhoto,
 } from '../services/supabaseService';
-import { PhotoMemory } from '../types';
+import { MonthNote, PhotoMemory } from '../types';
 import { compressImageToDataUrl } from '../utils/mediaDb';
 import { formatIndonesianDate } from '../utils/time';
 
@@ -29,6 +30,8 @@ const CUSTOM_FOLDERS_KEY = 'ourmoments_custom_folders_v1';
 const HIDDEN_FOLDERS_KEY = 'ourmoments_hidden_folders_v1';
 const CUSTOM_MONTHS_KEY = 'ourmoments_custom_months_v1';
 const HIDDEN_MONTHS_KEY = 'ourmoments_hidden_months_v1';
+const MONTH_NOTES_KEY = 'ourmoments_month_notes_v1';
+const NOTE_STICKERS = ['📝', '💛', '🌸', '✨', '💌', '🧸'];
 
 const MONTH_LABELS: Record<string, string> = {
   '01': 'Januari',
@@ -219,6 +222,14 @@ export const AlbumPage: React.FC = () => {
   const [photoActionFolder, setPhotoActionFolder] = useState<string>('Semua');
   const [photoActionMonth, setPhotoActionMonth] = useState<string>('Semua');
 
+  // Month Notes state
+  const [monthNotes, setMonthNotes] = useState<MonthNote[]>(() =>
+    loadJsonArray<MonthNote>(MONTH_NOTES_KEY, [])
+  );
+  const [showNotesModal, setShowNotesModal] = useState(false);
+  const [noteInput, setNoteInput] = useState('');
+  const [noteSticker, setNoteSticker] = useState('📝');
+
   // Focused 3D-flippable Polaroid Modal
   const [focusedPhoto, setFocusedPhoto] = useState<PhotoMemory | null>(null);
   const [isModalFlipped, setIsModalFlipped] = useState(false);
@@ -283,6 +294,14 @@ export const AlbumPage: React.FC = () => {
       // ignore
     }
   }, [hiddenMonthsByFolder]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MONTH_NOTES_KEY, JSON.stringify(monthNotes));
+    } catch {
+      // ignore
+    }
+  }, [monthNotes]);
 
   // Sync custom uploaded photos from Supabase on mount
   useEffect(() => {
@@ -398,6 +417,31 @@ export const AlbumPage: React.FC = () => {
 
   const openUploadForCurrentContext = () => {
     openUploadForTarget(selectedFolder, selectedMonth);
+  };
+
+  const notesForCurrentMonth = useMemo(() => {
+    return monthNotes.filter(
+      (n) => n.folder === selectedFolder && n.month === selectedMonth
+    );
+  }, [monthNotes, selectedFolder, selectedMonth]);
+
+  const handleAddMonthNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteInput.trim()) return;
+    const newNote: MonthNote = {
+      id: `note-${Date.now()}`,
+      folder: selectedFolder,
+      month: selectedMonth,
+      sticker: noteSticker,
+      content: noteInput.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    setMonthNotes((prev) => [newNote, ...prev]);
+    setNoteInput('');
+  };
+
+  const handleDeleteMonthNote = (id: string) => {
+    setMonthNotes((prev) => prev.filter((n) => n.id !== id));
   };
 
   const filteredPhotos = useMemo(() => {
@@ -631,27 +675,39 @@ export const AlbumPage: React.FC = () => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {stage === 'album' && (
-            <button
-              type="button"
-              onClick={() =>
-                setLayoutMode((m) => (m === 'polaroid' ? 'polaroid-love' : 'polaroid'))
-              }
-              className="btn-soft"
-              style={{ padding: '6px 11px', fontSize: 11.5 }}
-              title="Ubah gaya tampilan album"
-            >
-              {layoutMode === 'polaroid' ? (
-                <>
-                  <Heart size={13} />
-                  <span>Polaroid Love</span>
-                </>
-              ) : (
-                <>
-                  <Layers size={13} />
-                  <span>Tempelan Polaroid</span>
-                </>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowNotesModal(true)}
+                className="btn-soft"
+                style={{ padding: '6px 11px', fontSize: 11.5 }}
+                title="Notes untuk bulan ini"
+              >
+                <StickyNote size={13} />
+                <span>Notes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setLayoutMode((m) => (m === 'polaroid' ? 'polaroid-love' : 'polaroid'))
+                }
+                className="btn-soft"
+                style={{ padding: '6px 11px', fontSize: 11.5 }}
+                title="Ubah gaya tampilan album"
+              >
+                {layoutMode === 'polaroid' ? (
+                  <>
+                    <Heart size={13} />
+                    <span>Polaroid Love</span>
+                  </>
+                ) : (
+                  <>
+                    <Layers size={13} />
+                    <span>Tempelan Polaroid</span>
+                  </>
+                )}
+              </button>
+            </>
           )}
 
           {/* Single Flower Button for Add/Delete Photo & Add/Delete Folder */}
@@ -866,6 +922,49 @@ export const AlbumPage: React.FC = () => {
               );
             })}
           </div>
+
+          {/* Inline Month Notes Strip (when notes exist) */}
+          {notesForCurrentMonth.length > 0 && (
+            <div className="h-strip" style={{ width: '100%', padding: '2px 0' }}>
+              {notesForCurrentMonth.map((note) => (
+                <div
+                  key={note.id}
+                  className="keepsake-card"
+                  style={{
+                    flex: '0 0 auto',
+                    maxWidth: 250,
+                    padding: '7px 10px',
+                    borderRadius: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                  }}
+                >
+                  <span style={{ fontSize: 15 }}>{note.sticker}</span>
+                  <span
+                    className="font-handwriting"
+                    style={{
+                      fontSize: 16,
+                      lineHeight: 1.15,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {note.content}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMonthNote(note.id)}
+                    aria-label="Hapus note"
+                    style={{ color: 'var(--status-locked)', display: 'inline-flex', flexShrink: 0 }}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {filteredPhotos.length === 0 ? (
             <div
@@ -1952,6 +2051,148 @@ export const AlbumPage: React.FC = () => {
               Simpan ke Amplop {photoFolder.trim() || photoDate.slice(0, 4)}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Month Notes Modal */}
+      {showNotesModal && (
+        <div
+          className="layer-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notes bulan ini"
+          onClick={() => setShowNotesModal(false)}
+        >
+          <div
+            className="keepsake-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              maxHeight: '82dvh',
+              overflowY: 'auto',
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div className="washi-tape" />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <StickyNote size={18} style={{ color: 'var(--accent-primary)' }} />
+                <h3 className="font-display" style={{ fontSize: 19 }}>
+                  Notes {selectedFolder}
+                  {selectedMonth !== 'Semua' ? ` › ${MONTH_LABELS[selectedMonth] ?? selectedMonth}` : ''}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotesModal(false)}
+                aria-label="Tutup notes"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  background: 'color-mix(in srgb, var(--accent-secondary) 30%, transparent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddMonthNote} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 4 }}>
+                {NOTE_STICKERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setNoteSticker(s)}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      fontSize: 14,
+                      background:
+                        noteSticker === s
+                          ? 'color-mix(in srgb, var(--accent-secondary) 60%, transparent)'
+                          : 'transparent',
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Tulis catatan kecil untuk bulan ini..."
+                rows={2}
+                required
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--accent-secondary)',
+                  fontSize: 13.5,
+                  resize: 'none',
+                  outline: 'none',
+                }}
+              />
+
+              <button type="submit" className="btn-primary" style={{ fontSize: 12.5 }}>
+                Simpan Notes
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {notesForCurrentMonth.length === 0 ? (
+                <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', textAlign: 'center', padding: 8 }}>
+                  Belum ada notes di bulan ini. Yuk tulis satu!
+                </p>
+              ) : (
+                notesForCurrentMonth.map((note) => (
+                  <div
+                    key={note.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'var(--bg-primary)',
+                      border: '1px solid color-mix(in srgb, var(--accent-secondary) 60%, transparent)',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <span style={{ fontSize: 17 }}>{note.sticker}</span>
+                      <div>
+                        <p className="font-handwriting" style={{ fontSize: 18, lineHeight: 1.25 }}>
+                          {note.content}
+                        </p>
+                        <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                          {formatIndonesianDate(note.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMonthNote(note.id)}
+                      aria-label="Hapus note"
+                      style={{ color: 'var(--status-locked)', display: 'inline-flex', padding: 2 }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -97,6 +97,15 @@ export interface PhotoMemory {
   isCustom?: boolean;
 }
 
+export interface MonthNote {
+  id: string;
+  folder: string;
+  month: string; // '01'..'12' or 'Semua'
+  sticker: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface TimeCapsuleMessage {
   id: string;
   sender_name: string;
