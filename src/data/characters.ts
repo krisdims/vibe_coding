@@ -27,7 +27,7 @@ export const PASSWORD_WRONG_CAPTIONS = [
 
 export const HINT_REACTION: CharacterEventPayload = {
   mood: 'hint',
-  caption: 'Sst... coba 8 angka tanggal jadian kita: 21 Desember 2025 (DDMMYYYY) ✨',
+  caption: 'Sst... coba ingat tanggal spesial hari jadian kita tanpa spasi ya ✨',
 };
 
 export const LOCKED_CAPSULE_CAPTIONS = [

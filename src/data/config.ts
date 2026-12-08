@@ -21,7 +21,7 @@ export const GIFT_CONFIG = {
   // Ubah hash ini jika ingin mengganti kata sandi tanpa menaruh teks asli di kode
   passwordHash: '277128afb60691c0327c94ef3b1644ad26ee972f1c577ce098e72efdbaaa8f5c',
   passwordHint:
-    'Sst... coba 8 angka tanggal jadian kita: 21 Desember 2025 (DDMMYYYY).',
+    'Sst... coba ingat tanggal spesial hari jadian kita tanpa spasi ya.',
   celebrations: [
     {
       id: 'anniversary',
