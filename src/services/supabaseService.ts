@@ -204,19 +204,27 @@ export async function deleteRemoteSong(id: string): Promise<boolean> {
 
 export async function checkCloudSyncReady(): Promise<boolean> {
   if (!supabase) return false;
-  const { error } = await supabase.from('site_state').select('key').limit(1);
-  return !error;
+  try {
+    const { error } = await supabase.from('site_state').select('key').limit(1);
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchSiteState<T>(key: string): Promise<T | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from('site_state')
-    .select('value')
-    .eq('key', key)
-    .maybeSingle();
-  if (error || !data) return null;
-  return data.value as T;
+  try {
+    const { data, error } = await supabase
+      .from('site_state')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data.value as T;
+  } catch {
+    return null;
+  }
 }
 
 export async function upsertSiteState<T>(key: string, value: T): Promise<boolean> {

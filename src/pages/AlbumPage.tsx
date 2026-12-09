@@ -69,11 +69,14 @@ function loadJsonArray<T>(key: string, fallback: T[]): T[] {
   return fallback;
 }
 
-function loadJsonObject<T>(key: string, fallback: T): T {
+function loadJsonObject<T extends object>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
-      return JSON.parse(raw) as T;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as T;
+      }
     }
   } catch {
     // ignore
