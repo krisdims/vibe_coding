@@ -66,13 +66,19 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Sync with Supabase on mount (merges remote capsules if available)
+  // Sync with Supabase on mount (merges remote capsules or seeds initial capsules if empty)
   useEffect(() => {
     let active = true;
     fetchRemoteCapsules().then((remote) => {
-      if (!active || !remote) return;
+      if (!active || remote === null) return;
       if (remote.length > 0) {
         setCapsules(remote);
+      } else {
+        // Seed initial capsules once if table is empty
+        const initial = getSeedTimeCapsules();
+        initial.forEach((cap) => {
+          void insertRemoteCapsule(cap);
+        });
       }
     });
     return () => {

@@ -114,6 +114,8 @@ export const App: React.FC = () => {
       const remoteTheme = await fetchSiteState<ThemeId>('theme_id');
       if (active && remoteTheme) {
         setThemeId(remoteTheme);
+      } else if (active && ready) {
+        void upsertSiteState('theme_id', themeId);
       }
 
       const remoteSongs = await fetchRemoteSongs();

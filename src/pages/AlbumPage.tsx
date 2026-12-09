@@ -344,6 +344,16 @@ export const AlbumPage: React.FC = () => {
         if (remoteMeta.hiddenMonthsByFolder) setHiddenMonthsByFolder(remoteMeta.hiddenMonthsByFolder);
         if (Array.isArray(remoteMeta.deletedPhotoIds)) setDeletedPhotoIds(remoteMeta.deletedPhotoIds);
         if (Array.isArray(remoteMeta.monthNotes)) setMonthNotes(remoteMeta.monthNotes);
+      } else {
+        // First time cloud state is empty: seed current local metadata up to Supabase
+        void upsertSiteState('album_meta', {
+          customFolders,
+          hiddenFolders,
+          customMonthsByFolder,
+          hiddenMonthsByFolder,
+          deletedPhotoIds,
+          monthNotes,
+        });
       }
 
       albumMetaHydratedRef.current = true;
