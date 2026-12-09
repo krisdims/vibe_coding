@@ -37,12 +37,20 @@ create table if not exists public.custom_songs (
   created_at timestamptz not null default now()
 );
 
+-- 4. Tabel State & Pengaturan Lintas Perangkat (Tema, Folder, Bulan, Notes)
+create table if not exists public.site_state (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
 -- Aktifkan Row Level Security (RLS)
 alter table public.time_capsules enable row level security;
 alter table public.photo_memories enable row level security;
 alter table public.custom_songs enable row level security;
+alter table public.site_state enable row level security;
 
--- Policy akses publik untuk aplikasi hadiah (baca, tambah, hapus)
+-- Policy akses publik untuk aplikasi hadiah (baca, tambah, ubah, hapus)
 create policy "Allow public read time_capsules" on public.time_capsules for select using (true);
 create policy "Allow public insert time_capsules" on public.time_capsules for insert with check (true);
 create policy "Allow public delete time_capsules" on public.time_capsules for delete using (true);
@@ -54,6 +62,11 @@ create policy "Allow public delete photo_memories" on public.photo_memories for 
 create policy "Allow public read custom_songs" on public.custom_songs for select using (true);
 create policy "Allow public insert custom_songs" on public.custom_songs for insert with check (true);
 create policy "Allow public delete custom_songs" on public.custom_songs for delete using (true);
+
+create policy "Allow public read site_state" on public.site_state for select using (true);
+create policy "Allow public insert site_state" on public.site_state for insert with check (true);
+create policy "Allow public update site_state" on public.site_state for update using (true);
+create policy "Allow public delete site_state" on public.site_state for delete using (true);
 
 -- 4. Storage Buckets (photos & music)
 insert into storage.buckets (id, name, public)

@@ -27,6 +27,7 @@ interface SettingsModalProps {
   onSelectTrack: (index: number) => void;
   onUploadTrack: (file: File, title: string, themeScope: ThemeId | 'all') => Promise<void>;
   onDeleteCustomTrack: (id: string) => void;
+  cloudSyncReady?: boolean | null;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -40,6 +41,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectTrack,
   onUploadTrack,
   onDeleteCustomTrack,
+  cloudSyncReady,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showUploadForm, setShowUploadForm] = useState(false);
@@ -121,6 +123,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                   Atur musik latar &amp; pilih nuansa warna dalam satu tempat.
                 </p>
+                {cloudSyncReady !== undefined && cloudSyncReady !== null && (
+                  <div
+                    style={{
+                      marginTop: 5,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: cloudSyncReady
+                        ? 'color-mix(in srgb, var(--status-unlocked) 18%, var(--bg-primary))'
+                        : 'color-mix(in srgb, var(--status-locked) 16%, var(--bg-primary))',
+                      color: cloudSyncReady ? 'var(--status-unlocked)' : 'var(--status-locked)',
+                    }}
+                  >
+                    {cloudSyncReady
+                      ? '☁️ Sinkronisasi Cloud Aktif (Laptop ↔ HP)'
+                      : '⚠️ Mode Lokal — Jalankan schema.sql di Supabase agar sinkron ke HP'}
+                  </div>
+                )}
               </div>
               <button
                 type="button"

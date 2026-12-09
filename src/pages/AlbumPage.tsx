@@ -21,7 +21,9 @@ import { PHOTO_MEMORIES } from '../data/memories';
 import {
   deleteRemotePhoto,
   fetchRemotePhotos,
+  fetchSiteState,
   uploadAndSaveRemotePhoto,
+  upsertSiteState,
 } from '../services/supabaseService';
 import { MonthNote, PhotoMemory } from '../types';
 import { compressImageToDataUrl } from '../utils/mediaDb';
@@ -253,6 +255,7 @@ export const AlbumPage: React.FC = () => {
   const [isProcessingImg, setIsProcessingImg] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const albumMetaHydratedRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -310,19 +313,67 @@ export const AlbumPage: React.FC = () => {
     }
   }, [monthNotes]);
 
-  // Sync custom uploaded photos from Supabase on mount
+  // Sync custom uploaded photos and album metadata (folders, months, deletions, notes) from Supabase on mount
   useEffect(() => {
     let active = true;
-    fetchRemotePhotos().then((remote) => {
-      if (!active || !remote) return;
-      if (remote.length > 0) {
-        setCustomPhotos(remote);
+    interface RemoteAlbumMeta {
+      customFolders?: string[];
+      hiddenFolders?: string[];
+      customMonthsByFolder?: Record<string, string[]>;
+      hiddenMonthsByFolder?: Record<string, string[]>;
+      deletedPhotoIds?: string[];
+      monthNotes?: MonthNote[];
+    }
+
+    const hydrateAlbumFromCloud = async () => {
+      const [remotePhotos, remoteMeta] = await Promise.all([
+        fetchRemotePhotos(),
+        fetchSiteState<RemoteAlbumMeta>('album_meta'),
+      ]);
+
+      if (!active) return;
+
+      if (remotePhotos !== null) {
+        setCustomPhotos(remotePhotos);
       }
-    });
+
+      if (remoteMeta) {
+        if (Array.isArray(remoteMeta.customFolders)) setCustomFolders(remoteMeta.customFolders);
+        if (Array.isArray(remoteMeta.hiddenFolders)) setHiddenFolders(remoteMeta.hiddenFolders);
+        if (remoteMeta.customMonthsByFolder) setCustomMonthsByFolder(remoteMeta.customMonthsByFolder);
+        if (remoteMeta.hiddenMonthsByFolder) setHiddenMonthsByFolder(remoteMeta.hiddenMonthsByFolder);
+        if (Array.isArray(remoteMeta.deletedPhotoIds)) setDeletedPhotoIds(remoteMeta.deletedPhotoIds);
+        if (Array.isArray(remoteMeta.monthNotes)) setMonthNotes(remoteMeta.monthNotes);
+      }
+
+      albumMetaHydratedRef.current = true;
+    };
+
+    void hydrateAlbumFromCloud();
     return () => {
       active = false;
     };
   }, []);
+
+  // Push album_meta changes to Supabase whenever folders, months, deletions, or notes change
+  useEffect(() => {
+    if (!albumMetaHydratedRef.current) return;
+    void upsertSiteState('album_meta', {
+      customFolders,
+      hiddenFolders,
+      customMonthsByFolder,
+      hiddenMonthsByFolder,
+      deletedPhotoIds,
+      monthNotes,
+    });
+  }, [
+    customFolders,
+    hiddenFolders,
+    customMonthsByFolder,
+    hiddenMonthsByFolder,
+    deletedPhotoIds,
+    monthNotes,
+  ]);
 
   const allPhotos = useMemo(() => {
     const deletedSet = new Set(deletedPhotoIds);

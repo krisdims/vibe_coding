@@ -22,9 +22,12 @@ import { PasswordGatePage } from './pages/PasswordGatePage';
 import { TimeMessagePage } from './pages/TimeMessagePage';
 import { CharacterEventPayload, PageId, SongTrack, ThemeId } from './types';
 import {
+  checkCloudSyncReady,
   deleteRemoteSong,
   fetchRemoteSongs,
+  fetchSiteState,
   uploadAndSaveRemoteSong,
+  upsertSiteState,
 } from './services/supabaseService';
 import { audioEngine } from './utils/audioEngine';
 import { deleteCustomAudio, getAllCustomAudio, saveCustomAudio } from './utils/mediaDb';
@@ -63,6 +66,7 @@ export const App: React.FC = () => {
   const allTracks = useMemo(() => [...SONGS, ...customTracks], [customTracks]);
   const [trackIndex, setTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [cloudSyncReady, setCloudSyncReady] = useState<boolean | null>(null);
 
   // Center-burst character notification state
   const [characterEvent, setCharacterEvent] = useState<CharacterEventPayload | null>(null);
@@ -98,17 +102,33 @@ export const App: React.FC = () => {
     }
   }, [currentTheme]);
 
-  // Load custom uploaded audio tracks from Supabase (with IndexedDB fallback)
+  // Load cross-device theme, active track, and custom uploaded audio tracks from Supabase
   useEffect(() => {
     let active = true;
     const createdUrls: string[] = [];
 
-    const loadSongs = async () => {
+    const syncFromCloud = async () => {
+      const ready = await checkCloudSyncReady();
+      if (active) setCloudSyncReady(ready);
+
+      const remoteTheme = await fetchSiteState<ThemeId>('theme_id');
+      if (active && remoteTheme) {
+        setThemeId(remoteTheme);
+      }
+
       const remoteSongs = await fetchRemoteSongs();
-      if (active && remoteSongs && remoteSongs.length > 0) {
+      const remoteTrackId = await fetchSiteState<string>('active_track_id');
+
+      if (active && remoteSongs !== null) {
         setCustomTracks(remoteSongs);
+        if (remoteTrackId) {
+          const combined = [...SONGS, ...remoteSongs];
+          const foundIdx = combined.findIndex((t) => t.id === remoteTrackId);
+          if (foundIdx !== -1) setTrackIndex(foundIdx);
+        }
         return;
       }
+
       try {
         const records = await getAllCustomAudio();
         if (!active) return;
@@ -132,7 +152,7 @@ export const App: React.FC = () => {
       }
     };
 
-    void loadSongs();
+    void syncFromCloud();
 
     return () => {
       active = false;
@@ -157,10 +177,12 @@ export const App: React.FC = () => {
   const handleSelectTheme = useCallback(
     (nextId: ThemeId) => {
       setThemeId(nextId);
+      void upsertSiteState('theme_id', nextId);
       // Automatically switch to a custom track matched to this theme if one exists
       const matchedIdx = allTracks.findIndex((t) => t.themeId === nextId);
       if (matchedIdx !== -1) {
         setTrackIndex(matchedIdx);
+        void upsertSiteState('active_track_id', allTracks[matchedIdx].id);
       }
     },
     [allTracks]
@@ -371,13 +393,23 @@ export const App: React.FC = () => {
             currentTrackIndex={trackIndex}
             isPlaying={isPlaying}
             onTogglePlay={() => setIsPlaying((p) => !p)}
-            onNextTrack={() => setTrackIndex((i) => (i + 1) % allTracks.length)}
+            onNextTrack={() => {
+              const nextIdx = (trackIndex + 1) % allTracks.length;
+              setTrackIndex(nextIdx);
+              if (allTracks[nextIdx]) {
+                void upsertSiteState('active_track_id', allTracks[nextIdx].id);
+              }
+            }}
             onSelectTrack={(idx) => {
               setTrackIndex(idx);
               setIsPlaying(true);
+              if (allTracks[idx]) {
+                void upsertSiteState('active_track_id', allTracks[idx].id);
+              }
             }}
             onUploadTrack={handleUploadTrack}
             onDeleteCustomTrack={handleDeleteCustomTrack}
+            cloudSyncReady={cloudSyncReady}
           />
           {isAuthenticated && currentPage !== 'gate' && (
             <button

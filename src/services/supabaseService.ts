@@ -181,3 +181,35 @@ export async function deleteRemoteSong(id: string): Promise<boolean> {
   const { error } = await supabase.from('custom_songs').delete().eq('id', id);
   return !error;
 }
+
+// --- Cross-Device Site State (Theme, Active Track, Folders, Months, Notes) ---
+
+export async function checkCloudSyncReady(): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('site_state').select('key').limit(1);
+  return !error;
+}
+
+export async function fetchSiteState<T>(key: string): Promise<T | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('site_state')
+    .select('value')
+    .eq('key', key)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data.value as T;
+}
+
+export async function upsertSiteState<T>(key: string, value: T): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('site_state').upsert(
+    {
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'key' }
+  );
+  return !error;
+}
