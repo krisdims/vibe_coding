@@ -11,6 +11,7 @@ import {
   MapPin,
   Pencil,
   RotateCw,
+  Save,
   StickyNote,
   Trash2,
   X,
@@ -24,6 +25,7 @@ import {
   fetchSiteState,
   uploadAndSaveRemotePhoto,
   upsertSiteState,
+  upsertSiteStateWithStatus,
 } from '../services/supabaseService';
 import { MonthNote, PhotoMemory } from '../types';
 import { compressImageToDataUrl } from '../utils/mediaDb';
@@ -253,6 +255,8 @@ export const AlbumPage: React.FC = () => {
   const [photoCaption, setPhotoCaption] = useState('');
   const [photoStory, setPhotoStory] = useState('');
   const [isProcessingImg, setIsProcessingImg] = useState(false);
+  const [isSavingCloud, setIsSavingCloud] = useState(false);
+  const [cloudSaveStatus, setCloudSaveStatus] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const albumMetaHydratedRef = useRef(false);
@@ -334,7 +338,13 @@ export const AlbumPage: React.FC = () => {
       if (!active) return;
 
       if (remotePhotos !== null) {
-        setCustomPhotos(remotePhotos);
+        if (remotePhotos.length > 0) {
+          setCustomPhotos((prev) => {
+            const remoteIds = new Set(remotePhotos.map((r) => r.id));
+            const localUnsynced = prev.filter((p) => !remoteIds.has(p.id) && p.imageUrl?.startsWith('data:'));
+            return [...remotePhotos, ...localUnsynced];
+          });
+        }
       }
 
       if (remoteMeta) {
@@ -516,6 +526,46 @@ export const AlbumPage: React.FC = () => {
     if (selectedMonth === 'Semua') return folderPhotos;
     return folderPhotos.filter((p) => p.date.slice(5, 7) === selectedMonth);
   }, [folderPhotos, selectedMonth]);
+
+  const handleSaveAlbumToCloud = async () => {
+    if (isSavingCloud) return;
+    setIsSavingCloud(true);
+    setCloudSaveStatus(null);
+    try {
+      // 1. Upload any local-only dataURL photos to Supabase Storage & DB
+      const updatedList: PhotoMemory[] = [];
+      for (const p of customPhotos) {
+        if (p.imageUrl && p.imageUrl.startsWith('data:')) {
+          const uploaded = await uploadAndSaveRemotePhoto(p.id, p.imageUrl, {
+            date: p.date,
+            folder: p.folder,
+            label: p.label,
+            location: p.location,
+            caption: p.caption,
+            story: p.story,
+          });
+          updatedList.push(uploaded ? { ...uploaded, folder: p.folder } : p);
+        } else {
+          updatedList.push(p);
+        }
+      }
+      setCustomPhotos(updatedList);
+
+      // 2. Save album_meta (folders, months, deletions, notes)
+      const res = await upsertSiteStateWithStatus('album_meta', {
+        customFolders,
+        hiddenFolders,
+        customMonthsByFolder,
+        hiddenMonthsByFolder,
+        deletedPhotoIds,
+        monthNotes,
+      });
+      setCloudSaveStatus(res.message);
+      window.setTimeout(() => setCloudSaveStatus(null), 4000);
+    } finally {
+      setIsSavingCloud(false);
+    }
+  };
 
   const handleOpenYearEnvelope = (folder: string) => {
     setOpeningEnvelope(folder);
@@ -830,6 +880,19 @@ export const AlbumPage: React.FC = () => {
             </>
           )}
 
+          {/* Explicit Save to Cloud Button */}
+          <button
+            type="button"
+            onClick={() => void handleSaveAlbumToCloud()}
+            disabled={isSavingCloud}
+            className="btn-soft"
+            style={{ padding: '6px 11px', fontSize: 11.5 }}
+            title="Simpan folder, foto, dan notes ke Cloud agar sama di HP"
+          >
+            <Save size={13} />
+            <span>{isSavingCloud ? 'Menyimpan...' : 'Simpan'}</span>
+          </button>
+
           {/* Single Flower Button for Add/Delete Photo & Add/Delete Folder */}
           <button
             type="button"
@@ -848,6 +911,27 @@ export const AlbumPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {cloudSaveStatus && (
+        <div
+          style={{
+            width: '100%',
+            padding: '7px 12px',
+            borderRadius: 12,
+            background: cloudSaveStatus.startsWith('Gagal')
+              ? 'color-mix(in srgb, var(--status-locked) 15%, var(--surface-card))'
+              : 'color-mix(in srgb, var(--status-unlocked) 18%, var(--surface-card))',
+            color: cloudSaveStatus.startsWith('Gagal')
+              ? 'var(--status-locked)'
+              : 'var(--status-unlocked)',
+            fontSize: 12,
+            fontWeight: 700,
+            textAlign: 'center',
+          }}
+        >
+          {cloudSaveStatus}
+        </div>
+      )}
 
       {deletePhotoMode && stage === 'album' && (
         <div
@@ -1824,6 +1908,31 @@ export const AlbumPage: React.FC = () => {
                   ))}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => void handleSaveAlbumToCloud()}
+              disabled={isSavingCloud}
+              className="btn-primary"
+              style={{ width: '100%' }}
+            >
+              <Save size={14} />
+              <span>{isSavingCloud ? 'Menyimpan ke Cloud...' : 'Simpan Perubahan ke Cloud'}</span>
+            </button>
+            {cloudSaveStatus && (
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  textAlign: 'center',
+                  color: cloudSaveStatus.startsWith('Gagal')
+                    ? 'var(--status-locked)'
+                    : 'var(--status-unlocked)',
+                }}
+              >
+                {cloudSaveStatus}
+              </div>
+            )}
           </div>
         </div>
       )}

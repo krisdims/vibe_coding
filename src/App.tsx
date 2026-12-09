@@ -28,6 +28,7 @@ import {
   fetchSiteState,
   uploadAndSaveRemoteSong,
   upsertSiteState,
+  upsertSiteStateWithStatus,
 } from './services/supabaseService';
 import { audioEngine } from './utils/audioEngine';
 import { deleteCustomAudio, getAllCustomAudio, saveCustomAudio } from './utils/mediaDb';
@@ -412,6 +413,14 @@ export const App: React.FC = () => {
             onUploadTrack={handleUploadTrack}
             onDeleteCustomTrack={handleDeleteCustomTrack}
             cloudSyncReady={cloudSyncReady}
+            onSaveSettingsToCloud={async () => {
+              const tRes = await upsertSiteStateWithStatus('theme_id', themeId);
+              const activeTrack = allTracks[trackIndex];
+              if (activeTrack) {
+                await upsertSiteStateWithStatus('active_track_id', activeTrack.id);
+              }
+              return tRes.message;
+            }}
           />
           {isAuthenticated && currentPage !== 'gate' && (
             <button

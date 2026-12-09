@@ -6,6 +6,7 @@ import {
   Palette,
   Pause,
   Play,
+  Save,
   Settings,
   SkipForward,
   Sun,
@@ -28,6 +29,7 @@ interface SettingsModalProps {
   onUploadTrack: (file: File, title: string, themeScope: ThemeId | 'all') => Promise<void>;
   onDeleteCustomTrack: (id: string) => void;
   cloudSyncReady?: boolean | null;
+  onSaveSettingsToCloud?: () => Promise<string>;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -42,8 +44,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUploadTrack,
   onDeleteCustomTrack,
   cloudSyncReady,
+  onSaveSettingsToCloud,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [showUploadForm, setShowUploadForm] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [customTitle, setCustomTitle] = useState('');
@@ -484,6 +489,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </div>
+
+            {onSaveSettingsToCloud && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <button
+                  type="button"
+                  disabled={isSavingSettings}
+                  onClick={async () => {
+                    setIsSavingSettings(true);
+                    try {
+                      const msg = await onSaveSettingsToCloud();
+                      setSaveFeedback(msg);
+                      window.setTimeout(() => setSaveFeedback(null), 3500);
+                    } finally {
+                      setIsSavingSettings(false);
+                    }
+                  }}
+                  className="btn-primary"
+                  style={{ width: '100%' }}
+                >
+                  <Save size={14} />
+                  <span>{isSavingSettings ? 'Menyimpan...' : 'Simpan Pengaturan ke Cloud'}</span>
+                </button>
+                {saveFeedback && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textAlign: 'center',
+                      color: saveFeedback.startsWith('Gagal')
+                        ? 'var(--status-locked)'
+                        : 'var(--status-unlocked)',
+                    }}
+                  >
+                    {saveFeedback}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

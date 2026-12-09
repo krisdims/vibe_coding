@@ -213,3 +213,22 @@ export async function upsertSiteState<T>(key: string, value: T): Promise<boolean
   );
   return !error;
 }
+
+export async function upsertSiteStateWithStatus<T>(
+  key: string,
+  value: T
+): Promise<{ ok: boolean; message: string }> {
+  if (!supabase) return { ok: false, message: 'Supabase belum terkonfigurasi.' };
+  const { error } = await supabase.from('site_state').upsert(
+    {
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'key' }
+  );
+  if (error) {
+    return { ok: false, message: `Gagal simpan (${error.message})` };
+  }
+  return { ok: true, message: 'Tersimpan ke Cloud! Silakan refresh di HP.' };
+}
