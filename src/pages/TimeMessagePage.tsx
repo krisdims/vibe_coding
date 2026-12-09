@@ -164,7 +164,7 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
     <section
       className="layer-page page-enter"
       aria-label="Kapsul pesan waktu"
-      style={{ gap: 10, justifyContent: 'flex-start', paddingTop: 68 }}
+      style={{ gap: 10, justifyContent: 'flex-start' }}
     >
       {/* Top Segmented Tab Switcher */}
       <div
@@ -284,10 +284,11 @@ export const TimeMessagePage: React.FC<TimeMessagePageProps> = ({
                 flex: 1,
                 minHeight: 0,
                 overflowY: 'auto',
+                overflowX: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
-                padding: '12px 8px 14px',
+                padding: '12px 12px 14px',
               }}
             >
               {sortedCapsules.length === 0 ? (

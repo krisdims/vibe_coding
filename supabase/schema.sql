@@ -78,7 +78,7 @@ drop policy if exists "Allow public update site_state" on public.site_state;
 drop policy if exists "Allow public delete site_state" on public.site_state;
 create policy "Allow public read site_state" on public.site_state for select using (true);
 create policy "Allow public insert site_state" on public.site_state for insert with check (true);
-create policy "Allow public update site_state" on public.site_state for update using (true);
+create policy "Allow public update site_state" on public.site_state for update using (true) with check (true);
 create policy "Allow public delete site_state" on public.site_state for delete using (true);
 
 -- 5. Storage Buckets (photos & music)

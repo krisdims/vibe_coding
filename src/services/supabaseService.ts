@@ -57,12 +57,12 @@ export async function fetchRemotePhotos(): Promise<PhotoMemory[] | null> {
   }));
 }
 
-export async function uploadAndSaveRemotePhoto(
+export async function uploadAndSaveRemotePhotoDetailed(
   id: string,
   dataUrlOrBlob: Blob | string,
   meta: Omit<PhotoMemory, 'id' | 'imageUrl' | 'scene' | 'isCustom'>
-): Promise<PhotoMemory | null> {
-  if (!supabase) return null;
+): Promise<{ photo: PhotoMemory | null; error?: string }> {
+  if (!supabase) return { photo: null, error: 'Supabase belum terkonfigurasi.' };
 
   let blob: Blob;
   if (typeof dataUrlOrBlob === 'string') {
@@ -77,30 +77,48 @@ export async function uploadAndSaveRemotePhoto(
     .from('photos')
     .upload(filePath, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
 
-  if (uploadError) return null;
+  if (uploadError) {
+    return { photo: null, error: `Storage photos: ${uploadError.message}` };
+  }
 
   const { data: pub } = supabase.storage.from('photos').getPublicUrl(filePath);
   const publicUrl = pub.publicUrl;
 
-  const { error: dbError } = await supabase.from('photo_memories').insert({
-    id,
-    date: meta.date,
-    label: meta.label,
-    location: meta.location,
-    caption: meta.caption,
-    story: meta.story,
-    image_url: publicUrl,
-  });
+  const { error: dbError } = await supabase.from('photo_memories').upsert(
+    {
+      id,
+      date: meta.date,
+      label: meta.label,
+      location: meta.location,
+      caption: meta.caption,
+      story: meta.story,
+      image_url: publicUrl,
+    },
+    { onConflict: 'id' }
+  );
 
-  if (dbError) return null;
+  if (dbError) {
+    return { photo: null, error: `Tabel photo_memories: ${dbError.message}` };
+  }
 
   return {
-    id,
-    ...meta,
-    scene: 'sunset-walk',
-    imageUrl: publicUrl,
-    isCustom: true,
+    photo: {
+      id,
+      ...meta,
+      scene: 'sunset-walk',
+      imageUrl: publicUrl,
+      isCustom: true,
+    },
   };
+}
+
+export async function uploadAndSaveRemotePhoto(
+  id: string,
+  dataUrlOrBlob: Blob | string,
+  meta: Omit<PhotoMemory, 'id' | 'imageUrl' | 'scene' | 'isCustom'>
+): Promise<PhotoMemory | null> {
+  const res = await uploadAndSaveRemotePhotoDetailed(id, dataUrlOrBlob, meta);
+  return res.photo;
 }
 
 export async function deleteRemotePhoto(id: string): Promise<boolean> {

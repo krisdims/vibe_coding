@@ -151,23 +151,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                aria-label="Tutup pengaturan"
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {onSaveSettingsToCloud && (
+                  <button
+                    type="button"
+                    disabled={isSavingSettings}
+                    onClick={async () => {
+                      setIsSavingSettings(true);
+                      try {
+                        const msg = await onSaveSettingsToCloud();
+                        setSaveFeedback(msg);
+                        window.setTimeout(() => setSaveFeedback(null), 3500);
+                      } finally {
+                        setIsSavingSettings(false);
+                      }
+                    }}
+                    aria-label="Simpan pengaturan ke Cloud"
+                    title="Simpan pengaturan ke Cloud"
+                    className="btn-primary"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      padding: 0,
+                      borderRadius: '50%',
+                    }}
+                  >
+                    <Save size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Tutup pengaturan"
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'color-mix(in srgb, var(--accent-secondary) 28%, transparent)',
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            {saveFeedback && (
+              <div
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: '50%',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'color-mix(in srgb, var(--accent-secondary) 28%, transparent)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  textAlign: 'center',
+                  color: saveFeedback.startsWith('Gagal')
+                    ? 'var(--status-locked)'
+                    : 'var(--status-unlocked)',
                 }}
               >
-                <X size={16} />
-              </button>
-            </div>
+                {saveFeedback}
+              </div>
+            )}
 
             {/* Unified Scrollable Body */}
             <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, paddingRight: 4 }}>
@@ -489,44 +532,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </div>
-
-            {onSaveSettingsToCloud && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <button
-                  type="button"
-                  disabled={isSavingSettings}
-                  onClick={async () => {
-                    setIsSavingSettings(true);
-                    try {
-                      const msg = await onSaveSettingsToCloud();
-                      setSaveFeedback(msg);
-                      window.setTimeout(() => setSaveFeedback(null), 3500);
-                    } finally {
-                      setIsSavingSettings(false);
-                    }
-                  }}
-                  className="btn-primary"
-                  style={{ width: '100%' }}
-                >
-                  <Save size={14} />
-                  <span>{isSavingSettings ? 'Menyimpan...' : 'Simpan Pengaturan ke Cloud'}</span>
-                </button>
-                {saveFeedback && (
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      textAlign: 'center',
-                      color: saveFeedback.startsWith('Gagal')
-                        ? 'var(--status-locked)'
-                        : 'var(--status-unlocked)',
-                    }}
-                  >
-                    {saveFeedback}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       )}

@@ -157,8 +157,16 @@ export const App: React.FC = () => {
 
     void syncFromCloud();
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromCloud();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
       createdUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);

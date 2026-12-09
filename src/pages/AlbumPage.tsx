@@ -24,6 +24,7 @@ import {
   fetchRemotePhotos,
   fetchSiteState,
   uploadAndSaveRemotePhoto,
+  uploadAndSaveRemotePhotoDetailed,
   upsertSiteState,
   upsertSiteStateWithStatus,
 } from '../services/supabaseService';
@@ -370,8 +371,17 @@ export const AlbumPage: React.FC = () => {
     };
 
     void hydrateAlbumFromCloud();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void hydrateAlbumFromCloud();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -534,9 +544,10 @@ export const AlbumPage: React.FC = () => {
     try {
       // 1. Upload any local-only dataURL photos to Supabase Storage & DB
       const updatedList: PhotoMemory[] = [];
+      let uploadErr: string | undefined;
       for (const p of customPhotos) {
         if (p.imageUrl && p.imageUrl.startsWith('data:')) {
-          const uploaded = await uploadAndSaveRemotePhoto(p.id, p.imageUrl, {
+          const { photo: uploaded, error } = await uploadAndSaveRemotePhotoDetailed(p.id, p.imageUrl, {
             date: p.date,
             folder: p.folder,
             label: p.label,
@@ -544,6 +555,7 @@ export const AlbumPage: React.FC = () => {
             caption: p.caption,
             story: p.story,
           });
+          if (error) uploadErr = error;
           updatedList.push(uploaded ? { ...uploaded, folder: p.folder } : p);
         } else {
           updatedList.push(p);
@@ -560,8 +572,12 @@ export const AlbumPage: React.FC = () => {
         deletedPhotoIds,
         monthNotes,
       });
-      setCloudSaveStatus(res.message);
-      window.setTimeout(() => setCloudSaveStatus(null), 4000);
+      if (uploadErr) {
+        setCloudSaveStatus(`Gagal upload foto (${uploadErr})`);
+      } else {
+        setCloudSaveStatus(res.message);
+      }
+      window.setTimeout(() => setCloudSaveStatus(null), 5000);
     } finally {
       setIsSavingCloud(false);
     }
@@ -739,6 +755,10 @@ export const AlbumPage: React.FC = () => {
       return [{ photo: filteredPhotos[0], x: 50, y: 48, tilt: -2, size: 150 }];
     }
 
+    const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth < 520;
+    const spreadX = isNarrowMobile ? 31 : 37;
+    const spreadY = isNarrowMobile ? 32 : 35;
+
     const getHeartPoint = (t: number, scale = 1) => {
       const rawX = 16 * Math.pow(Math.sin(t), 3);
       const rawY = -(
@@ -747,9 +767,8 @@ export const AlbumPage: React.FC = () => {
         2 * Math.cos(3 * t) -
         Math.cos(4 * t)
       );
-      // Normalize rawX [-16..16] and rawY [-12..17] into container percentages
-      const x = 50 + (rawX / 16) * 37 * scale;
-      const y = 47 + ((rawY - 2) / 15) * 35 * scale;
+      const x = 50 + (rawX / 16) * spreadX * scale;
+      const y = 47 + ((rawY - 2) / 15) * spreadY * scale;
       return { x, y };
     };
 
@@ -765,7 +784,7 @@ export const AlbumPage: React.FC = () => {
         x,
         y,
         tilt: i % 2 === 0 ? -4 : 4,
-        size: outerCount <= 6 ? 104 : 86,
+        size: isNarrowMobile ? (outerCount <= 6 ? 76 : 62) : outerCount <= 6 ? 104 : 86,
       });
     }
 
@@ -797,7 +816,7 @@ export const AlbumPage: React.FC = () => {
     <section
       className="layer-page page-enter"
       aria-label="Album kenangan interaktif"
-      style={{ gap: 10, justifyContent: 'flex-start', paddingTop: 68 }}
+      style={{ gap: 8, justifyContent: 'flex-start' }}
     >
       {/* Header Controls */}
       <div
@@ -880,17 +899,20 @@ export const AlbumPage: React.FC = () => {
             </>
           )}
 
-          {/* Explicit Save to Cloud Button */}
+          {/* Explicit Save to Cloud Button (Icon Only) */}
           <button
             type="button"
             onClick={() => void handleSaveAlbumToCloud()}
             disabled={isSavingCloud}
             className="btn-soft"
-            style={{ padding: '6px 11px', fontSize: 11.5 }}
-            title="Simpan folder, foto, dan notes ke Cloud agar sama di HP"
+            style={{
+              padding: '7px 10px',
+              opacity: isSavingCloud ? 0.65 : 1,
+            }}
+            aria-label="Simpan perubahan ke Cloud"
+            title="Simpan ke Cloud agar selaras di HP & Laptop"
           >
-            <Save size={13} />
-            <span>{isSavingCloud ? 'Menyimpan...' : 'Simpan'}</span>
+            <Save size={15} />
           </button>
 
           {/* Single Flower Button for Add/Delete Photo & Add/Delete Folder */}
@@ -1134,10 +1156,11 @@ export const AlbumPage: React.FC = () => {
               flex: 1,
               minHeight: 0,
               overflowY: 'auto',
+              overflowX: 'hidden',
               display: 'flex',
               flexDirection: 'column',
               gap: 16,
-              padding: '6px 4px 16px',
+              padding: '6px 8px 16px',
             }}
           >
             {/* Aesthetic Sticky-Note Cards (Fully Readable, Not a Sidebar/Strip) */}
