@@ -230,6 +230,7 @@ export const AlbumPage: React.FC = () => {
     loadJsonArray<MonthNote>(MONTH_NOTES_KEY, [])
   );
   const [showNotesModal, setShowNotesModal] = useState(false);
+  const [readingNote, setReadingNote] = useState<MonthNote | null>(null);
   const [noteInput, setNoteInput] = useState('');
   const [noteSticker, setNoteSticker] = useState('📝');
 
@@ -981,48 +982,89 @@ export const AlbumPage: React.FC = () => {
             })}
           </div>
 
-          {/* Inline Month Notes Strip (when notes exist) */}
-          {notesForCurrentMonth.length > 0 && (
-            <div className="h-strip" style={{ width: '100%', padding: '2px 0' }}>
-              {notesForCurrentMonth.map((note) => (
-                <div
-                  key={note.id}
-                  className="keepsake-card"
-                  style={{
-                    flex: '0 0 auto',
-                    maxWidth: 250,
-                    padding: '7px 10px',
-                    borderRadius: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 7,
-                  }}
-                >
-                  <span style={{ fontSize: 15 }}>{note.sticker}</span>
-                  <span
-                    className="font-handwriting"
+          {/* Scrollable Month Content: Aesthetic Readable Notes + Photos */}
+          <div
+            style={{
+              width: '100%',
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+              padding: '6px 4px 16px',
+            }}
+          >
+            {/* Aesthetic Sticky-Note Cards (Fully Readable, Not a Sidebar/Strip) */}
+            {notesForCurrentMonth.length > 0 && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                  gap: 14,
+                  paddingTop: 8,
+                }}
+              >
+                {notesForCurrentMonth.map((note, idx) => (
+                  <div
+                    key={note.id}
+                    className="keepsake-card"
                     style={{
-                      fontSize: 16,
-                      lineHeight: 1.15,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
+                      position: 'relative',
+                      padding: '18px 16px 14px',
+                      borderRadius: 16,
+                      background:
+                        'color-mix(in srgb, var(--accent-secondary) 14%, var(--surface-card))',
+                      transform: `rotate(${idx % 2 === 0 ? -1.1 : 1.1}deg)`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
                     }}
                   >
-                    {note.content}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteMonthNote(note.id)}
-                    aria-label="Hapus note"
-                    style={{ color: 'var(--status-locked)', display: 'inline-flex', flexShrink: 0 }}
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+                    <div className="washi-tape" style={{ width: 60, height: 16, top: -8 }} />
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span className="stamp-badge" style={{ fontSize: 11 }}>
+                        <span>{note.sticker}</span>
+                        <span>{formatIndonesianDate(note.createdAt)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMonthNote(note.id)}
+                        aria-label="Hapus note"
+                        title="Hapus note"
+                        style={{
+                          color: 'var(--status-locked)',
+                          display: 'inline-flex',
+                          padding: 3,
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setReadingNote(note)}
+                      style={{ textAlign: 'left', width: '100%' }}
+                    >
+                      <p
+                        className="font-handwriting"
+                        style={{
+                          fontSize: 19.5,
+                          lineHeight: 1.38,
+                          color: 'var(--text-primary)',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {note.content}
+                      </p>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
           {filteredPhotos.length === 0 ? (
             <div
@@ -1052,9 +1094,6 @@ export const AlbumPage: React.FC = () => {
               style={{
                 position: 'relative',
                 width: '100%',
-                flex: 1,
-                minHeight: 0,
-                overflowY: 'auto',
                 padding: '14px 8px 18px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1186,8 +1225,7 @@ export const AlbumPage: React.FC = () => {
               style={{
                 position: 'relative',
                 width: '100%',
-                flex: 1,
-                minHeight: 0,
+                minHeight: 'min(440px, 56dvh)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1313,6 +1351,7 @@ export const AlbumPage: React.FC = () => {
               </div>
             </div>
           )}
+          </div>
         </>
       )}
 
@@ -2174,6 +2213,65 @@ export const AlbumPage: React.FC = () => {
               </>
             )}
           </form>
+        </div>
+      )}
+
+      {/* Enlarged Read Note Modal */}
+      {readingNote && (
+        <div
+          className="layer-modal"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setReadingNote(null)}
+        >
+          <div
+            className="keepsake-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              maxHeight: '78dvh',
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div className="washi-tape" />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="stamp-badge">
+                {readingNote.sticker} {formatIndonesianDate(readingNote.createdAt)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setReadingNote(null)}
+                aria-label="Tutup catatan"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: 'color-mix(in srgb, var(--accent-secondary) 30%, transparent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div
+              className="font-handwriting"
+              style={{
+                fontSize: 22,
+                lineHeight: 1.45,
+                overflowY: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {readingNote.content}
+            </div>
+          </div>
         </div>
       )}
 
